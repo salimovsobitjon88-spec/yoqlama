@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Yo'qlama AI</title>
 <meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f1f5f9;color:#0f172a;padding-bottom:40px}
@@ -110,6 +113,7 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
     <p class="muted" id="subjHint" style="margin-top:4px"></p>
     <p class="muted">Hamma yuzi kameraga qarab tursin. Ko'p bo'lsa, 2–3 ta rasm oling (old va orqa qatorlar).</p>
     <button class="btn" id="attCamBtn">📷 Kamerani ochish</button>
+    <div class="btn alt filebtn">📸 Telefon kamerasi ilovasi orqali<input type="file" id="attNative" accept="image/*" capture="environment"></div>
     <div class="btn alt filebtn">🖼 Galereyadan tanlash (bir nechta)<input type="file" id="attGal" accept="image/*" multiple></div>
     <div id="attInfo" class="muted" style="margin-top:8px"></div>
     <div id="previews"></div>
@@ -141,6 +145,7 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
     <input type="text" id="stuName" placeholder="Masalan: Salimov Sobitjon">
     <p class="muted">Yuzi aniq ko'ringan 1–3 ta rasm tanlang. Har xil rasm bo'lsa aniqlik oshadi.</p>
     <button class="btn" id="stuCamBtn">📷 Kamerada rasmga olish</button>
+    <div class="btn alt filebtn">📸 Telefon kamerasi ilovasi orqali<input type="file" id="stuNative" accept="image/*" capture="user"></div>
     <div class="btn alt filebtn">🖼 Galereyadan (1–3 ta)<input type="file" id="stuGal" accept="image/*" multiple></div>
     <div id="stuInfo" class="muted" style="margin-top:8px"></div>
   </div>
@@ -443,13 +448,14 @@ function openCam(facing, multi, tip){
     const shots = [], ov = $("camOv"), v = $("camV"); let stream = null, face = facing;
     async function start(){
       if (stream) stream.getTracks().forEach(t => t.stop());
-      stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: face}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
-      v.srcObject = stream; v.classList.toggle("mirror", face === "user"); await v.play();
+      stream = await getCam(face);
+      v.srcObject = stream; v.setAttribute("playsinline", ""); v.classList.toggle("mirror", face === "user");
+      try { await v.play(); } catch(e){ await new Promise(r => { v.onloadedmetadata = () => { v.play().catch(()=>{}); r(); }; setTimeout(r, 2500); }); }
     }
     function close(){ if (stream) stream.getTracks().forEach(t => t.stop()); v.srcObject = null; ov.style.display = "none"; resolve(shots); }
     $("camTip").textContent = tip || ""; $("camCnt").textContent = ""; $("camDone").style.display = "none";
     try { ov.style.display = "flex"; await start(); }
-    catch(e){ console.error(e); if (stream) stream.getTracks().forEach(t => t.stop()); ov.style.display = "none"; resolve(null); return; }
+    catch(e){ console.error(e); if (stream) stream.getTracks().forEach(t => t.stop()); ov.style.display = "none"; lastCamErr = e; resolve(null); return; }
     $("camShot").onclick = () => {
       if (!v.videoWidth) return;
       const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
@@ -464,7 +470,39 @@ function openCam(facing, multi, tip){
     $("camDone").onclick = close;
   });
 }
-const CAM_FAIL = "Kamerani ochib bo'lmadi. Brauzer so'raganda kameraga «Ruxsat berish»ni bosing (yoki Chrome sozlamalarida ruxsat bering) yoki galereyadan tanlang.";
+let lastCamErr = null;
+async function getCam(face, deviceId){
+  if (!window.isSecureContext) throw Object.assign(new Error("https emas"), {name: "Insecure"});
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("API yo'q"), {name: "NoApi"});
+  const base = deviceId ? {deviceId: {exact: deviceId}} : {facingMode: {ideal: face}};
+  const tries = [
+    {video: {...base, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false},
+    {video: base, audio: false},
+    {video: true, audio: false}
+  ];
+  let last;
+  for (const c of tries){
+    try { return await navigator.mediaDevices.getUserMedia(c); }
+    catch(e){ last = e; if (e.name === "NotAllowedError" || e.name === "SecurityError") break; }
+  }
+  throw last;
+}
+function inAppBrowser(){ return /Telegram|Instagram|FBAN|FBAV|Line\/|; wv\)|TikTok|musical_ly/i.test(navigator.userAgent); }
+async function camFailMsg(){
+  const e = lastCamErr || {}, n = e.name || "";
+  let perm = "";
+  try { perm = (await navigator.permissions.query({name: "camera"})).state; } catch(_){}
+  let m;
+  if (inAppBrowser()) m = "Siz ilovani Telegram/Instagram kabi ilova ichidagi brauzerda ochgansiz, u kamerani bermaydi.\n\n👉 ⋮ (yoki ↗) tugmasini bosib «Chrome'da ochish»ni tanlang.";
+  else if (n === "Insecure") m = "Sayt https:// orqali ochilmagan. Ilovani https://salimovsobitjon88-spec.github.io/yoqlama/ manzilidan oching.";
+  else if (n === "NoApi") m = "Bu brauzer kamerani qo'llamaydi. Ilovani Google Chrome'da oching.";
+  else if (n === "NotAllowedError" || n === "SecurityError" || perm === "denied")
+    m = "Kameraga ruxsat berilmagan.\n\n1) Chrome'da manzil satri chapidagi belgini (🔒 yoki ⚙) bosing → «Ruxsatlar» → Kamera → «Ruxsat berish».\n2) Agar u yerda bo'lmasa: telefon Sozlamalari → Ilovalar → Chrome → Ruxsatlar → Kamera → «Ruxsat berish».\n3) Sahifani yangilang va qayta bosing.";
+  else if (n === "NotFoundError" || n === "OverconstrainedError") m = "Kamera topilmadi. 🔄 tugmasi bilan boshqa kamerani sinab ko'ring.";
+  else if (n === "NotReadableError" || n === "AbortError") m = "Kamera boshqa ilovada band. Kamera, video qo'ng'iroq va boshqa ilovalarni yopib, qayta urinib ko'ring.";
+  else m = "Kamerani ochib bo'lmadi (" + (n || "noma'lum") + (e.message ? ": " + e.message : "") + ").";
+  return m + "\n\nYoki pastdagi «📸 Telefon kamerasi ilovasi orqali» tugmasidan foydalaning.";
+}
 
 function fileToCanvas(file, max){
   return new Promise((res, rej) => {
@@ -554,11 +592,13 @@ function renderStudents(){
     if (s && await uiConfirm(s.name + " ro'yxatdan o'chirilsinmi?")){ g.students = g.students.filter(x => x !== s); save(); renderStudents(); renderGroups(); }
   });
 }
+$("stuNative").onchange = e => { if (!$("stuName").value.trim()){ alert("Avval ism-familiyani yozing."); e.target.value = ""; return; } addStudent(e.target.files); e.target.value = ""; };
+$("attNative").onchange = e => { runAttendance([...e.target.files]); e.target.value = ""; };
 $("stuCamBtn").onclick = async () => {
   if (!needReady()) return;
   if (!$("stuName").value.trim()){ alert("Avval ism-familiyani yozing, keyin rasmga oling."); return; }
   const shots = await openCam("user", false, "Yuzni kameraga to'g'ri qarating va tugmani bosing");
-  if (shots === null){ alert(CAM_FAIL); return; }
+  if (shots === null){ alert(await camFailMsg()); return; }
   if (shots.length) addStudent(shots);
 };
 $("stuGal").onchange = e => { addStudent(e.target.files); e.target.value = ""; };
@@ -714,7 +754,7 @@ function resetAttendance(){
 $("attCamBtn").onclick = async () => {
   if (!needReady()) return;
   const shots = await openCam("environment", true, "Hamma yuzi ko'rinsin. Ko'p bo'lsa, old va orqa qatorlarni alohida rasmga oling");
-  if (shots === null){ alert(CAM_FAIL); return; }
+  if (shots === null){ alert(await camFailMsg()); return; }
   if (shots.length) runAttendance(shots);
 };
 $("attGal").onchange = e => { runAttendance([...e.target.files]); e.target.value = ""; };
@@ -1110,7 +1150,8 @@ async function kuzStart(){
   $("kuzStart").disabled = true; $("kuzStat").textContent = "⏳ Kamera va telefon aniqlovchi model yuklanmoqda…";
   try {
     const camId = $("camSel").value;
-    const stream = await navigator.mediaDevices.getUserMedia({video: camId ? {deviceId: {exact: camId}, width: {ideal: 1920}, height: {ideal: 1080}} : {facingMode: "environment", width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
+    let stream;
+    try { stream = await getCam("environment", camId); } catch(err){ lastCamErr = err; throw new Error(await camFailMsg()); }
     db.settings.camId = camId; save(); listCams();
     const v = $("kuzVideo"); v.srcObject = stream; v.style.display = "block"; await v.play();
     try { await loadCoco(); } catch(e){ console.warn(e); coco = null; }
@@ -1255,6 +1296,7 @@ $("resetBtn").onclick = async () => {
 
 applyMode(); renderHistory();
 initModels();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 if (db.settings.token) syncLinks().catch(()=>{});
 </script>
 </body>
