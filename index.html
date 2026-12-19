@@ -131,6 +131,11 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
     <button class="btn alt" id="clearBtn">🔄 Yangi yo'qlama</button>
   </div>
   <div class="card">
+    <h2>📋 Kelmaganlar jurnali</h2>
+    <p class="muted">Ota-ona Telegramda sababini tanlasa, shu yerda chiqadi. «Kasal edi» yoki «Arzirli sabab» javobini tasdiqlasangiz (bu yerda yoki Telegramdagi tugma bilan) — sababli deb belgilanadi.</p>
+    <div id="absList"></div>
+  </div>
+  <div class="card">
     <h2>Oxirgi yo'qlamalar</h2>
     <div id="histList" class="muted">Hali yo'q</div>
   </div>
@@ -424,7 +429,7 @@ function renderGroups(){
   $("grpSel").innerHTML = db.groups.map(g =>
     `<option value="${g.id}" ${g.id === db.active ? "selected" : ""}>${esc(g.name)}${school() ? " · " + g.smena + "-smena" : ""} (${g.students.length})</option>`).join("");
 }
-$("grpSel").onchange = () => { db.active = $("grpSel").value; save(); resetAttendance(); applyMode(); };
+$("grpSel").onchange = () => { db.active = $("grpSel").value; save(); resetAttendance(); applyMode(); renderAbsences(); };
 const SMENA = [["1","1-smena"],["2","2-smena"]];
 $("grpAdd").onclick = async () => {
   const w = W();
@@ -807,7 +812,7 @@ function renderResults(){
 }
 function resetAttendance(){
   if (typeof cancelAuto === "function" && $("autoBar")) cancelAuto();
-  reportSent = false;
+  reportSent = false; curSess = null;
   present = new Set(); photoCount = 0; unknownCount = 0;
   $("previews").innerHTML = ""; $("attInfo").textContent = ""; $("resCard").style.display = "none";
 }
@@ -873,20 +878,94 @@ function applyPayload(p, chat){
   if (p.startsWith("p_")){ const f = allStudents().find(x => x.s.id === p.slice(2)); if (f){ f.s.parentChat = chat; return "Siz " + f.s.name + "ning ota-onasi sifatida ulandingiz. Farzandingiz darsga kelmasa, shu yerga xabar keladi."; } }
   return null;
 }
-async function syncLinks(){
-  const ups = await tg("getUpdates", {allowed_updates:["message"]});
+let syncing = null;
+function syncLinks(){ if (!syncing) syncing = doSync().finally(() => syncing = null); return syncing; }
+async function doSync(){
+  const ups = await tg("getUpdates", {allowed_updates:["message", "callback_query"]});
   let n = 0;
   for (const u of ups){
     if (db.seenUpd.includes(u.update_id)) continue;
-    db.seenUpd.push(u.update_id);
+    db.seenUpd.push(u.update_id); save();
+    if (u.callback_query){ try { await handleCallback(u.callback_query); } catch(e){ console.error(e); } continue; }
     const m = u.message; if (!m || !m.text) continue;
     const mt = m.text.match(/^\/start\s+([A-Za-z0-9_\-]+)/); if (!mt) continue;
     const who = applyPayload(mt[1], String(m.chat.id));
     if (who){ n++; tg("sendMessage", {chat_id: m.chat.id, text: "✅ " + who}).catch(()=>{}); }
   }
   db.seenUpd = db.seenUpd.slice(-500); save();
-  renderReceivers(); renderStudents(); renderParents(); renderBanner();
+  renderReceivers(); renderStudents(); renderParents(); renderBanner(); renderAbsences();
   return n;
+}
+/* ===== Kelmaganlar jurnali va ota-ona javoblari ===== */
+const REASONS = {s: "🤒 Kasal edi", a: "📄 Arzirli sababi bor edi", n: "❓ Bundan xabarim yo'q edi"};
+let curSess = null;
+function absences(){ return db.absences = db.absences || []; }
+function syncAbsences(d){
+  if (!curSess) curSess = Date.now().toString(36);
+  const ids = new Set(d.A.map(s => s.id));
+  db.absences = absences().filter(r => r.sess !== curSess || ids.has(r.sid));
+  d.A.forEach((s, i) => {
+    if (!db.absences.find(r => r.sess === curSess && r.sid === s.id))
+      db.absences.unshift({id: curSess + i.toString(36) + Math.random().toString(36).slice(2, 5), sess: curSess, date: d.date, time: d.time,
+        gid: d.g.id, group: d.g.name, sid: s.id, name: s.name, subj: d.subj || "", status: "sababsiz", reason: ""});
+  });
+  db.absences = db.absences.slice(0, 500); save(); renderAbsences();
+}
+function teacherChatsFor(r){
+  const g = db.groups.find(x => x.id === r.gid), c = db.settings.chats;
+  return [...new Set([r.subj && subjChats()[r.subj], c.t, school() && g && g.classChat].filter(Boolean))];
+}
+function setAbsStatus(r, st, notifyParent){
+  r.status = st; save(); renderAbsences();
+  if (notifyParent && st === "sababli"){
+    const f = allStudents().find(x => x.s.id === r.sid);
+    if (f && f.s.parentChat) tg("sendMessage", {chat_id: f.s.parentChat, text: "✅ Farzandingiz " + f.s.name + "ning " + r.date + " kungi" + (r.subj ? " " + r.subj : "") + " darsini qoldirishi sababli deb qabul qilindi. Rahmat!"}).catch(()=>{});
+  }
+}
+async function handleCallback(cq){
+  const [kind, id, k] = String(cq.data || "").split("|");
+  const from = String(cq.message ? cq.message.chat.id : cq.from.id);
+  const r = absences().find(x => x.id === id);
+  const answer = text => tg("answerCallbackQuery", {callback_query_id: cq.id, text}).catch(()=>{});
+  const clearBtns = () => cq.message && tg("editMessageReplyMarkup", {chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: {inline_keyboard: []}}).catch(()=>{});
+  if (!r){ answer("Bu yozuv topilmadi yoki eskirgan."); return; }
+  if (kind === "a" && REASONS[k]){
+    const f = allStudents().find(x => x.s.id === r.sid);
+    if (!f || String(f.s.parentChat) !== from){ answer("Bu xabar sizga tegishli emas."); return; }
+    r.reason = REASONS[k]; r.status = k === "n" ? "sababsiz" : "kutilmoqda"; save(); renderAbsences();
+    answer("Rahmat! Javobingiz qabul qilindi."); clearBtns();
+    tg("sendMessage", {chat_id: from, text: "✅ Javobingiz o'qituvchiga yetkazildi: " + REASONS[k]}).catch(()=>{});
+    const text = "👪 <b>" + esc(r.name) + "</b>ning ota-onasi javob berdi\n📅 " + r.date + ", " + r.time + (r.subj ? "\n📘 " + esc(r.subj) : "") + "\n\nJavob: <b>" + REASONS[k] + "</b>"
+      + (k === "n" ? "\n\n⚠️ Ota-onasi farzandining darsda yo'qligidan bexabar! Iltimos, e'tibor bering." : "\n\nSababli deb belgilaysizmi?");
+    for (const chat of teacherChatsFor(r)){
+      await tg("sendMessage", Object.assign({chat_id: chat, text, parse_mode: "HTML"},
+        k === "n" ? {} : {reply_markup: {inline_keyboard: [[{text: "✅ Sababli", callback_data: "t|" + r.id + "|y"}, {text: "❌ Sababsiz", callback_data: "t|" + r.id + "|n"}]]}})).catch(()=>{});
+    }
+    return true;
+  }
+  if (kind === "t" && (k === "y" || k === "n")){
+    const c = db.settings.chats, g = db.groups.find(x => x.id === r.gid);
+    const allowed = [c.t, c.d, c.z, g && g.classChat, ...Object.values(subjChats())].filter(Boolean).map(String);
+    if (!allowed.includes(from)){ answer("Faqat o'qituvchi belgilay oladi."); return; }
+    setAbsStatus(r, k === "y" ? "sababli" : "sababsiz", k === "y");
+    answer(k === "y" ? "Sababli deb belgilandi" : "Sababsiz deb belgilandi"); clearBtns();
+    tg("sendMessage", {chat_id: from, text: (k === "y" ? "🟢 " : "🔴 ") + r.name + " (" + r.date + ") — " + (k === "y" ? "sababli" : "sababsiz") + " deb belgilandi."}).catch(()=>{});
+    return true;
+  }
+}
+function renderAbsences(){
+  const el = $("absList"); if (!el) return;
+  const g = G(), list = absences().filter(r => r.gid === g.id).slice(0, 40);
+  if (!list.length){ el.innerHTML = "<span class='muted'>Hali yozuv yo'q. Yo'qlama yuborilgach, kelmaganlar shu yerda chiqadi.</span>"; return; }
+  const chip = r => r.status === "sababli" ? "<span style='color:#15803d;font-weight:700'>🟢 Sababli</span>"
+    : r.status === "kutilmoqda" ? "<span style='color:#b45309;font-weight:700'>🟡 Tasdiqlang</span>" : "<span style='color:#b91c1c;font-weight:700'>🔴 Sababsiz</span>";
+  el.innerHTML = list.map(r => `<div class="hist">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.name)}</b>${chip(r)}</div>
+      <div class="muted">${esc(r.date)}, ${esc(r.time)}${r.subj ? " · " + esc(r.subj) : ""}${r.reason ? "<br>👪 Ota-ona: " + esc(r.reason) : ""}</div>
+      <div style="display:flex;gap:6px;margin-top:6px"><button class="mini" data-ay="${r.id}">✅ Sababli</button><button class="mini" data-an="${r.id}">❌ Sababsiz</button></div>
+    </div>`).join("");
+  el.querySelectorAll("[data-ay]").forEach(b => b.onclick = () => setAbsStatus(absences().find(x => x.id === b.dataset.ay), "sababli", true));
+  el.querySelectorAll("[data-an]").forEach(b => b.onclick = () => setAbsStatus(absences().find(x => x.id === b.dataset.an), "sababsiz", false));
 }
 function sid(name){ let x = 0; for (const ch of name) x = (x * 31 + ch.codePointAt(0)) >>> 0; return x.toString(36); }
 function subjChats(){ return db.settings.subjChats = db.settings.subjChats || {}; }
@@ -966,7 +1045,7 @@ async function sendJobs(jobs, btn, label){
   btn.disabled = true; let ok = 0; const fails = [];
   for (let i = 0; i < jobs.length; i++){
     btn.textContent = "⏳ " + (i+1) + "/" + jobs.length;
-    try { await tg("sendMessage", {chat_id: jobs[i][0], text: jobs[i][1], parse_mode:"HTML"}); ok++; }
+    try { await tg("sendMessage", Object.assign({chat_id: jobs[i][0], text: jobs[i][1], parse_mode:"HTML"}, jobs[i][3] || {})); ok++; }
     catch(e){ fails.push(jobs[i][2] + ": " + e.message); }
     await sleep(60);
   }
@@ -1043,6 +1122,7 @@ async function sendTeacherReport(auto){
     $("autoBar").style.display = "block"; if (!auto) alert("O'qituvchi Telegrami ulanmagan. ⚙️ Sozlamalar → Qabul qiluvchilar bo'limida ulang."); return false;
   }
   $("autoTxt").textContent = "⏳ Yuborilmoqda…"; $("autoBar").style.display = "block"; $("autoBtns").style.display = "none";
+  syncAbsences(d);
   const img = reportImage(d.g, d.subj, d.P, d.A, d.date, d.time);
   let ok = 0; const fails = [];
   for (const chat of teach){
@@ -1087,11 +1167,20 @@ $("sendBtn").onclick = async () => {
   if (!d.A.length){ alert("Kelmagan o'quvchi yo'q."); return; }
   if (!withChat.length){ alert("Kelmaganlarning ota-onasi Telegramga ulanmagan (Ota-onalar bo'limi)."); return; }
   if (!await uiConfirm(withChat.length + " ta ota-onaga «farzandingiz darsga kelmadi» xabari yuborilsinmi?" + (noParent ? "\n(" + noParent + " tasining ota-onasi ulanmagan)" : "") + "\n\nIsmlarni yana bir bor tekshiring.")) return;
-  const jobs = withChat.map(s => [s.parentChat,
-    "Hurmatli ota-ona!\n\nBugun (" + d.date + ", soat " + d.time + ")" + (d.subj ? " <b>" + esc(d.subj) + "</b> faniga" : "")
-    + " farzandingiz <b>" + esc(s.name) + "</b> darsga kirmadi.\n\n"
-    + "📞 Iltimos, farzandingizga qo'ng'iroq qiling, qayerdaligini va darsga kirmaganlik sababini so'rang.\n\n"
-    + (S.org ? esc(S.org) : "Maktab ma'muriyati"), "ota-ona: " + s.name]);
+  syncAbsences(d);
+  const jobs = withChat.map(s => {
+    const r = absences().find(x => x.sess === curSess && x.sid === s.id);
+    return [s.parentChat,
+      "Hurmatli ota-ona!\n\nBugun (" + d.date + ", soat " + d.time + ")" + (d.subj ? " <b>" + esc(d.subj) + "</b> faniga" : "")
+      + " farzandingiz <b>" + esc(s.name) + "</b> darsga kirmadi.\n\n"
+      + "📞 Iltimos, farzandingizga qo'ng'iroq qiling, qayerdaligini va darsga kirmaganlik sababini so'rang.\n\n"
+      + "👇 Darsga kelmaganlik sababini quyidagi tugmalardan biri bilan bildiring:\n\n"
+      + (S.org ? esc(S.org) : "Maktab ma'muriyati"), "ota-ona: " + s.name,
+      {reply_markup: {inline_keyboard: [
+        [{text: REASONS.s, callback_data: "a|" + r.id + "|s"}],
+        [{text: REASONS.a, callback_data: "a|" + r.id + "|a"}],
+        [{text: REASONS.n, callback_data: "a|" + r.id + "|n"}]]}}];
+  });
   await sendJobs(jobs, $("sendBtn"), "👪 Kelmaganlarning ota-onasiga xabar");
 };
 
@@ -1515,7 +1604,8 @@ $("resetBtn").onclick = async () => {
   if (await uiConfirm("Barcha sinflar, o'quvchilar, sozlamalar va tarix o'chirilsinmi? Buni qaytarib bo'lmaydi.")){ localStorage.removeItem(KEY); location.reload(); }
 };
 
-applyMode(); renderHistory();
+applyMode(); renderHistory(); renderAbsences();
+setInterval(() => { if (db.settings.token && document.visibilityState === "visible") syncLinks().catch(()=>{}); }, 20000);
 initModels();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 if (db.settings.token) syncLinks().catch(()=>{});
