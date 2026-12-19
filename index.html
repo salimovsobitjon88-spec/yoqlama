@@ -279,11 +279,14 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
   </div>
   <div class="card">
     <h2>Qabul qiluvchilar</h2>
-    <div class="rcv"><span id="rc_t">⏳ O'qituvchi (siz)</span><button class="mini" id="openMine">📲 Botni ochish</button><button class="mini" data-manual="t">🔢</button></div>
+    <div class="rcv"><span id="rc_t">⏳ Siz</span><button class="mini" id="openMine">📲 Botni ochish</button><button class="mini" data-manual="t">🔢</button></div>
     <div class="rcv school-only"><span id="rc_d">⏳ Maktab direktori</span><button class="mini" data-link="d">🔗 Havola</button><button class="mini" data-manual="d">🔢</button></div>
     <div class="rcv school-only"><span id="rc_z">⏳ O'quv ishlari bo'yicha direktor o'rinbosari</span><button class="mini" data-link="z">🔗 Havola</button><button class="mini" data-manual="z">🔢</button></div>
     <p class="muted">📲 — botni shu telefonda Telegramda ochadi, u yerda <b>START</b> bosing va qaytib «Ulanganlarni yangilash»ni bosing.<br>🔢 — Chat ID ni qo'lda kiritish (o'z ID ingizni Telegramdagi @userinfobot ko'rsatadi).</p>
     <p class="muted school-only">Sinf rahbari va ota-onalar havolasi «O'quvchilar» bo'limida.</p>
+    <h2 style="margin-top:16px">📘 Fan o'qituvchilari</h2>
+    <p class="muted">Har bir fanning o'qituvchisiga havola yuboring. Yo'qlama olinganda o'sha fan o'qituvchisining Telegramiga avtomatik boradi.</p>
+    <div id="subjRcv"></div>
     <button class="btn alt" id="syncBtn">🔄 Ulanganlarni yangilash</button>
     <button class="btn alt" id="testMsg">📨 O'zimga sinov xabari</button>
   </div>
@@ -816,8 +819,28 @@ async function tg(method, body){
   if (!j.ok) throw new Error(j.description || "Telegram xatosi");
   return j.result;
 }
+async function ensureBot(){
+  if (db.settings.botUser) return true;
+  let tok = db.settings.token || "";
+  for (;;){
+    const r = await uiDialog({msg: "🤖 Telegram botni ulash (faqat bir marta)\n\n1) «BotFather'ni ochish» tugmasini bosing.\n2) Telegramda /newbot deb yozing.\n3) Botga nom bering, masalan: Sobit Davomati\n4) Username bering, oxiri «bot» bilan tugasin, masalan: sobit_davomat_bot\n5) BotFather bergan uzun tokenni nusxalab, shu yerga qo'ying va «Tekshirish»ni bosing.",
+      input: tok, ph: "123456789:AA...",
+      buttons: [{l: "🤖 BotFather'ni ochish", v: "open", c: "alt"}, {l: "✅ Tekshirish", v: "check"}, {l: "Bekor qilish", v: null, c: "alt"}]});
+    if (!r) return false;
+    tok = r.input;
+    if (r.v === "open"){ window.open("https://t.me/BotFather", "_blank"); continue; }
+    if (!tok) continue;
+    db.settings.token = tok; $("sToken").value = tok; save();
+    try {
+      const me = await tg("getMe");
+      db.settings.botUser = me.username; save(); renderReceivers();
+      await uiDialog({msg: "✅ Bot ulandi: @" + me.username, cancel: false});
+      return true;
+    } catch(e){ await uiDialog({msg: "❌ Token noto'g'ri: " + e.message + "\nQayta nusxalab ko'ring.", cancel: false}); }
+  }
+}
 async function shareLink(payload, text){
-  if (!db.settings.botUser){ alert("Avval Sozlamalarda bot tokenini kiritib, «Botni tekshirish»ni bosing."); return; }
+  if (!await ensureBot()) return;
   const url = "https://t.me/" + db.settings.botUser + "?start=" + payload;
   try {
     if (navigator.share){ await navigator.share({title:"Sobit Davomati", text: text + "\n", url}); return; }
@@ -831,6 +854,7 @@ function applyPayload(p, chat){
   if (p === "d"){ c.d = chat; return "Siz maktab direktori sifatida ulandingiz. Darsga kelmaganlar ro'yxati shu yerga keladi."; }
   if (p === "z"){ c.z = chat; return "Siz o'quv ishlari bo'yicha direktor o'rinbosari sifatida ulandingiz. Darsga kelmaganlar ro'yxati shu yerga keladi."; }
   if (p.startsWith("r_")){ const g = db.groups.find(x => x.id === p.slice(2)); if (g){ g.classChat = chat; return "Siz " + g.name + " sinf rahbari sifatida ulandingiz."; } }
+  if (p.startsWith("f_")){ const n = subjects().find(x => sid(x) === p.slice(2)); if (n){ subjChats()[n] = chat; return "Siz «" + n + "» fani o'qituvchisi sifatida ulandingiz. Shu fan bo'yicha yo'qlamalar shu yerga keladi."; } }
   if (p.startsWith("p_")){ const f = allStudents().find(x => x.s.id === p.slice(2)); if (f){ f.s.parentChat = chat; return "Siz " + f.s.name + "ning ota-onasi sifatida ulandingiz. Farzandingiz darsga kelmasa, shu yerga xabar keladi."; } }
   return null;
 }
@@ -849,15 +873,35 @@ async function syncLinks(){
   renderReceivers(); renderStudents(); renderParents(); renderBanner();
   return n;
 }
+function sid(name){ let x = 0; for (const ch of name) x = (x * 31 + ch.codePointAt(0)) >>> 0; return x.toString(36); }
+function subjChats(){ return db.settings.subjChats = db.settings.subjChats || {}; }
+function renderSubjTeachers(){
+  const el = $("subjRcv"), list = subjects();
+  if (!list.length){ el.innerHTML = "<p class='muted'>Avval yuqorida «Fanlar» maydoniga fanlarni yozing.</p>"; return; }
+  el.innerHTML = list.map((n, i) => `<div class="rcv"><span>${subjChats()[n] ? "✅" : "⏳"} ${esc(n)}</span><button class="mini" data-fl="${i}">🔗 Havola</button><button class="mini" data-fm="${i}">🔢</button></div>`).join("");
+  el.querySelectorAll("[data-fl]").forEach(b => b.onclick = () => {
+    const n = list[b.dataset.fl];
+    shareLink("f_" + sid(n), "Assalomu alaykum! «" + n + "» fani yo'qlamasini Telegramda olish uchun havolani ochib START tugmasini bosing:");
+  });
+  el.querySelectorAll("[data-fm]").forEach(b => b.onclick = async () => {
+    const n = list[b.dataset.fm];
+    const v = await uiPrompt("«" + n + "» fani o'qituvchisining Telegram Chat ID raqami.\nU botingizga kamida bir marta START bosgan bo'lishi shart.", subjChats()[n] || "");
+    if (v === null) return;
+    if (v && !/^-?\d{5,15}$/.test(v)){ alert("Chat ID faqat raqamlardan iborat bo'ladi."); return; }
+    if (v) subjChats()[n] = v; else delete subjChats()[n];
+    save(); renderSubjTeachers();
+  });
+}
 function renderReceivers(){
+  renderSubjTeachers();
   const c = db.settings.chats;
-  $("rc_t").textContent = (c.t ? "✅" : "⏳") + " O'qituvchi (siz)";
+  $("rc_t").textContent = (c.t ? "✅" : "⏳") + " Siz (ilova egasi)";
   $("rc_d").textContent = (c.d ? "✅" : "⏳") + " Maktab direktori";
   $("rc_z").textContent = (c.z ? "✅" : "⏳") + " O'quv ishlari bo'yicha direktor o'rinbosari";
   $("botInfo").textContent = db.settings.botUser ? "Bot: @" + db.settings.botUser : "";
 }
-$("openMine").onclick = () => {
-  if (!db.settings.botUser){ alert("Avval bot tokenini kiritib, «Botni tekshirish»ni bosing."); return; }
+$("openMine").onclick = async () => {
+  if (!await ensureBot()) return;
   window.open("https://t.me/" + db.settings.botUser + "?start=t", "_blank");
   alert("Telegramda START bosgach, shu yerga qaytib «🔄 Ulanganlarni yangilash»ni bosing.");
 };
@@ -932,7 +976,8 @@ $("sendBtn").onclick = async () => {
 
   const jobs = [], used = new Set();
   const add = (chat, text, who) => { if (chat && !used.has(chat)){ used.add(chat); jobs.push([chat, text, who]); } };
-  add(c.t, full, "o'qituvchi");
+  if (subj && subjChats()[subj]) add(subjChats()[subj], full, "fan o'qituvchisi");
+  add(c.t, full, "siz");
   let noParent = 0;
   if (school()){
     add(c.d, absentOnly, "direktor"); add(c.z, absentOnly, "o'rinbosar"); add(g.classChat, absentOnly, "sinf rahbari");
@@ -945,7 +990,7 @@ $("sendBtn").onclick = async () => {
         + (S.org ? esc(S.org) : "Maktab ma'muriyati"), "ota-ona: " + s.name]);
     });
   }
-  if (!jobs.length){ alert("Hech kim ulanmagan. Sozlamalarda qabul qiluvchilarni ulang."); return; }
+  if (!jobs.length){ alert("Hech kim ulanmagan." + (subj ? " «" + subj + "» fani o'qituvchisini" : "") + " ⚙️ Sozlamalar → Qabul qiluvchilar bo'limida ulang."); return; }
   const parentCount = jobs.filter(j => j[2].startsWith("ota-ona")).length;
   let msg = (subj ? "Fan: " + subj + "\n" : "⚠️ Fan nomi aniqlanmadi (Jadval yoki Sozlamalarni to'ldiring)\n")
     + "Yuboriladi:\n• " + jobs.filter(j => !j[2].startsWith("ota-ona")).map(j => j[2]).join(", ");
@@ -1256,8 +1301,8 @@ function kuzRender(){
   kuz.list = list;
 }
 async function kuzSendTeacher(sel){
-  const c = db.settings.chats.t;
-  if (!c){ alert("Avval Sozlamalarda o'z havolangizni ochib, botda START bosing."); return; }
+  const targets = [...new Set([kuz.subj && subjChats()[kuz.subj], db.settings.chats.t].filter(Boolean))];
+  if (!targets.length){ alert("Fan o'qituvchisi yoki siz Telegramga ulanmagansiz. ⚙️ Sozlamalar → Qabul qiluvchilar."); return; }
   const g = db.groups.find(x => x.id === kuz.group) || G(), {date, time} = nowParts(), btn = $("kuzSend");
   const text = "📊 <b>Dars kuzatuvi hisoboti</b>\n👥 " + esc(g.name) + (kuz.subj ? "\n📘 " + esc(kuz.subj) : "") + "\n📅 " + date + ", " + time + "\n\n"
     + sel.map((x, i) => (i + 1) + ". <b>" + esc(x.s.name) + "</b>: " + (x.st.phone ? "📱 telefon " + x.st.phone + " marta; " : "")
@@ -1265,8 +1310,10 @@ async function kuzSendTeacher(sel){
     + "\n\n<i>AI belgilagan, o'qituvchi tasdiqlagan.</i>";
   btn.disabled = true;
   try {
-    await tg("sendMessage", {chat_id: c, text, parse_mode: "HTML"});
-    if ($("kuzPhotos").checked) for (const x of sel) if (x.st.ev){ await tgPhoto(c, x.st.ev, esc(x.s.name)); await sleep(80); }
+    for (const c of targets){
+      await tg("sendMessage", {chat_id: c, text, parse_mode: "HTML"});
+      if ($("kuzPhotos").checked) for (const x of sel) if (x.st.ev){ await tgPhoto(c, x.st.ev, esc(x.s.name)); await sleep(80); }
+    }
     alert("✅ Hisobot yuborildi.");
   } catch(e){ alert("❌ " + e.message); }
   btn.disabled = false;
@@ -1339,7 +1386,7 @@ setInterval(() => { if (document.visibilityState === "visible") renderSubjects()
 const bind = (id, key, after) => { $(id).value = db.settings[key] || ""; $(id).oninput = () => { db.settings[key] = $(id).value.trim(); save(); if (after) after(); }; };
 bind("sOrg", "org"); bind("sTeacher", "teacher");
 $("sSubjects").value = subjects().join("\n");
-$("sSubjects").oninput = () => { db.settings.subjects = $("sSubjects").value.split("\n").map(s => s.trim()).filter(Boolean); save(); renderSubjects(); };
+$("sSubjects").oninput = () => { db.settings.subjects = $("sSubjects").value.split("\n").map(s => s.trim()).filter(Boolean); save(); renderSubjects(); renderSubjTeachers(); };
 bind("sToken", "token", () => { db.settings.botUser = ""; renderReceivers(); });
 $("sThr").value = db.settings.thr; $("thrVal").textContent = Number(db.settings.thr).toFixed(2);
 $("sThr").oninput = () => { db.settings.thr = Number($("sThr").value); $("thrVal").textContent = db.settings.thr.toFixed(2); save(); };
