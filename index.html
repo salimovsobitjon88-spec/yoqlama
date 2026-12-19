@@ -274,6 +274,8 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
     </ol>
     <label>Bot token</label>
     <input type="text" id="sToken" placeholder="123456789:AA..." autocomplete="off">
+    <button class="btn alt" id="pasteTok">📋 Nusxalangan tokenni qo'yish</button>
+    <p class="muted">BotFather xabarini butunlay nusxalab qo'ysangiz ham bo'ladi, ilova tokenni o'zi ajratib oladi.</p>
     <button class="btn alt" id="checkBot">🤖 Botni tekshirish</button>
     <div id="botInfo" class="muted" style="margin-top:6px"></div>
   </div>
@@ -810,7 +812,7 @@ $("clearBtn").onclick = resetAttendance;
 
 /* ================= Telegram ================= */
 async function tg(method, body){
-  const t = (db.settings.token || "").trim();
+  const t = pickToken(db.settings.token);
   if (!t) throw new Error("Sozlamalarda bot tokenini kiriting.");
   const r = await fetch("https://api.telegram.org/bot" + t + "/" + method, {
     method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})
@@ -819,15 +821,18 @@ async function tg(method, body){
   if (!j.ok) throw new Error(j.description || "Telegram xatosi");
   return j.result;
 }
+const TOKEN_RX = /\d{6,12}:[A-Za-z0-9_-]{30,}/;
+function pickToken(s){ const m = String(s || "").match(TOKEN_RX); return m ? m[0] : String(s || "").trim(); }
 async function ensureBot(){
   if (db.settings.botUser) return true;
   let tok = db.settings.token || "";
   for (;;){
     const r = await uiDialog({msg: "🤖 Telegram botni ulash (faqat bir marta)\n\n1) «BotFather'ni ochish» tugmasini bosing.\n2) Telegramda /newbot deb yozing.\n3) Botga nom bering, masalan: Sobit Davomati\n4) Username bering, oxiri «bot» bilan tugasin, masalan: sobit_davomat_bot\n5) BotFather bergan uzun tokenni nusxalab, shu yerga qo'ying va «Tekshirish»ni bosing.",
       input: tok, ph: "123456789:AA...",
-      buttons: [{l: "🤖 BotFather'ni ochish", v: "open", c: "alt"}, {l: "✅ Tekshirish", v: "check"}, {l: "Bekor qilish", v: null, c: "alt"}]});
+      buttons: [{l: "🤖 BotFather'ni ochish", v: "open", c: "alt"}, {l: "📋 Nusxadan qo'yish", v: "paste", c: "alt"}, {l: "✅ Tekshirish", v: "check"}, {l: "Bekor qilish", v: null, c: "alt"}]});
     if (!r) return false;
-    tok = r.input;
+    tok = pickToken(r.input);
+    if (r.v === "paste"){ try { tok = pickToken(await navigator.clipboard.readText()); } catch(e){ await uiDialog({msg: "Nusxani o'qib bo'lmadi. Maydonni bosib ushlab «Qo'yish» ni tanlang.", cancel: false}); } continue; }
     if (r.v === "open"){ window.open("https://t.me/BotFather", "_blank"); continue; }
     if (!tok) continue;
     db.settings.token = tok; $("sToken").value = tok; save();
@@ -1387,7 +1392,17 @@ const bind = (id, key, after) => { $(id).value = db.settings[key] || ""; $(id).o
 bind("sOrg", "org"); bind("sTeacher", "teacher");
 $("sSubjects").value = subjects().join("\n");
 $("sSubjects").oninput = () => { db.settings.subjects = $("sSubjects").value.split("\n").map(s => s.trim()).filter(Boolean); save(); renderSubjects(); renderSubjTeachers(); };
-bind("sToken", "token", () => { db.settings.botUser = ""; renderReceivers(); });
+bind("sToken", "token", () => { const t = pickToken($("sToken").value); if (t !== $("sToken").value){ $("sToken").value = t; db.settings.token = t; save(); } db.settings.botUser = ""; renderReceivers(); });
+$("pasteTok").onclick = async () => {
+  let txt = "";
+  try { txt = await navigator.clipboard.readText(); } catch(e){}
+  if (!txt){ alert("Nusxani o'qib bo'lmadi. Token maydonini bosib ushlang va «Qo'yish» (Вставить) ni tanlang."); $("sToken").focus(); return; }
+  const t = pickToken(txt);
+  if (!TOKEN_RX.test(t)){ alert("Nusxada token topilmadi. BotFather xabaridagi tokenni qayta nusxalang."); return; }
+  $("sToken").value = t; db.settings.token = t; db.settings.botUser = ""; save();
+  try { const me = await tg("getMe"); db.settings.botUser = me.username; save(); renderReceivers(); alert("✅ Bot ulandi: @" + me.username); }
+  catch(e){ alert("❌ Token ishlamadi: " + e.message); }
+};
 $("sThr").value = db.settings.thr; $("thrVal").textContent = Number(db.settings.thr).toFixed(2);
 $("sThr").oninput = () => { db.settings.thr = Number($("sThr").value); $("thrVal").textContent = db.settings.thr.toFixed(2); save(); };
 $("exportBtn").onclick = () => {
