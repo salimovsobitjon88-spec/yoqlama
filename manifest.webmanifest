@@ -1,6 +1,6 @@
 {
-  "name": "Yo'qlama AI",
-  "short_name": "Yo'qlama",
+  "name": "Sobit Davomati",
+  "short_name": "Sobit Davomati",
   "description": "Yuzni tanish orqali yo'qlama, Telegram xabarlari, dars jadvali va ota-onalar bilan aloqa",
   "lang": "uz",
   "start_url": "./",
@@ -9,10 +9,28 @@
   "orientation": "portrait",
   "background_color": "#f1f5f9",
   "theme_color": "#2563eb",
-  "categories": ["education", "productivity"],
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
-    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

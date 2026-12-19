@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'uz.sobit.davomati'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'uz.sobit.davomati'
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [
+            hostName    : 'salimovsobitjon88-spec.github.io',
+            defaultUrl  : 'https://salimovsobitjon88-spec.github.io/yoqlama/',
+            launcherName: 'Sobit Davomati'
+        ]
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ''
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+}

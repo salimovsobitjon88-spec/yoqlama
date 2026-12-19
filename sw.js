@@ -1,5 +1,5 @@
 // Yo'qlama AI — oflayn kesh
-const APP = "yoqlama-app-v3", LIBS = "yoqlama-libs-v1";
+const APP = "yoqlama-app-v4", LIBS = "yoqlama-libs-v1";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

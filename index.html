@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Yo'qlama AI</title>
+<title>Sobit Davomati</title>
 <meta name="theme-color" content="#2563eb">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -77,7 +77,7 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
 </style>
 </head>
 <body>
-<div id="dlg" style="display:none"><div class="dlgbox"><div id="dlgMsg"></div><input type="text" id="dlgIn"><select id="dlgSel"></select><div id="dlgBtns"></div></div></div>
+<div id="dlg" style="display:none"><div class="dlgbox"><div id="dlgMsg"></div><input type="text" id="dlgIn"><select id="dlgSel"></select><div id="dlgForm"></div><div id="dlgBtns"></div></div></div>
 <div id="camOv" style="display:none">
   <div id="camTip"></div>
   <video id="camV" playsinline muted autoplay></video>
@@ -86,7 +86,7 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
   <button id="camDone" class="btn green">✅ Tayyor — tahlil qilish</button>
 </div>
 <header>
-  <h1>📸 Yo'qlama AI</h1>
+  <h1>📸 Sobit Davomati</h1>
   <div id="status">⏳ Yuzni tanish modellari yuklanmoqda…</div>
 </header>
 <nav>
@@ -143,7 +143,17 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
     <h2 id="addTitle">Talaba qo'shish</h2>
     <label>Familiya, ism</label>
     <input type="text" id="stuName" placeholder="Masalan: Salimov Sobitjon">
-    <p class="muted">Yuzi aniq ko'ringan 1–3 ta rasm tanlang. Har xil rasm bo'lsa aniqlik oshadi.</p>
+    <details style="margin-top:8px">
+      <summary style="font-size:14px;color:#2563eb;padding:6px 0">➕ Qo'shimcha ma'lumotlar (ixtiyoriy)</summary>
+      <label>Tug'ilgan sana</label><input type="date" id="fBirth" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px">
+      <label>Telefon raqami</label><input type="text" id="fPhone" inputmode="tel" placeholder="+998 90 123 45 67">
+      <label>Ota-onasi (F.I.Sh)</label><input type="text" id="fParent" placeholder="Masalan: Salimov Akmal">
+      <label>Ota-onasining telefoni</label><input type="text" id="fParentPhone" inputmode="tel" placeholder="+998 ...">
+      <label>Manzil</label><input type="text" id="fAddr" placeholder="Mahalla, ko'cha">
+      <label>Izoh</label><input type="text" id="fNote" placeholder="Masalan: sinf sardori">
+    </details>
+    <button class="btn green" id="stuManual">✍️ Rasmsiz qo'shish (faqat ma'lumot)</button>
+    <p class="muted">Yuzni tanish uchun esa 1–3 ta rasm qo'shing (hozir yoki keyinroq «+ rasm» bilan):</p>
     <button class="btn" id="stuCamBtn">📷 Kamerada rasmga olish</button>
     <div class="btn alt filebtn">📸 Telefon kamerasi ilovasi orqali<input type="file" id="stuNative" accept="image/*" capture="user"></div>
     <div class="btn alt filebtn">🖼 Galereyadan (1–3 ta)<input type="file" id="stuGal" accept="image/*" multiple></div>
@@ -269,12 +279,19 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
   </div>
   <div class="card">
     <h2>Qabul qiluvchilar</h2>
-    <div class="rcv"><span id="rc_t">⏳ O'qituvchi (siz)</span><button class="mini" data-link="t">🔗 Havola</button></div>
-    <div class="rcv school-only"><span id="rc_d">⏳ Maktab direktori</span><button class="mini" data-link="d">🔗 Havola</button></div>
-    <div class="rcv school-only"><span id="rc_z">⏳ O'quv ishlari bo'yicha direktor o'rinbosari</span><button class="mini" data-link="z">🔗 Havola</button></div>
+    <div class="rcv"><span id="rc_t">⏳ O'qituvchi (siz)</span><button class="mini" id="openMine">📲 Botni ochish</button><button class="mini" data-manual="t">🔢</button></div>
+    <div class="rcv school-only"><span id="rc_d">⏳ Maktab direktori</span><button class="mini" data-link="d">🔗 Havola</button><button class="mini" data-manual="d">🔢</button></div>
+    <div class="rcv school-only"><span id="rc_z">⏳ O'quv ishlari bo'yicha direktor o'rinbosari</span><button class="mini" data-link="z">🔗 Havola</button><button class="mini" data-manual="z">🔢</button></div>
+    <p class="muted">📲 — botni shu telefonda Telegramda ochadi, u yerda <b>START</b> bosing va qaytib «Ulanganlarni yangilash»ni bosing.<br>🔢 — Chat ID ni qo'lda kiritish (o'z ID ingizni Telegramdagi @userinfobot ko'rsatadi).</p>
     <p class="muted school-only">Sinf rahbari va ota-onalar havolasi «O'quvchilar» bo'limida.</p>
     <button class="btn alt" id="syncBtn">🔄 Ulanganlarni yangilash</button>
     <button class="btn alt" id="testMsg">📨 O'zimga sinov xabari</button>
+  </div>
+  <div class="card">
+    <h2>✍️ O'qituvchiga xabar yuborish</h2>
+    <p class="muted">Istalgan eslatma yoki ma'lumotni o'zingizning (o'qituvchi) Telegramingizga yuboring.</p>
+    <textarea id="tMsg" rows="3" placeholder="Masalan: Ertaga 411-guruhda nazorat ishi"></textarea>
+    <button class="btn" id="tMsgBtn">✈️ Telegramga yuborish</button>
   </div>
   <div class="card">
     <h2>Aniqlik</h2>
@@ -309,6 +326,7 @@ function uiDialog(o){
     const inp = $("dlgIn"), sel = $("dlgSel");
     inp.style.display = o.input !== undefined ? "block" : "none"; inp.value = o.input || ""; inp.placeholder = o.ph || "";
     sel.style.display = o.options ? "block" : "none";
+    $("dlgForm").innerHTML = (o.form || []).map((f, i) => `<label>${esc(f.label)}</label><input data-f="${i}" type="${f.type || "text"}" value="${esc(f.value || "")}" placeholder="${esc(f.ph || "")}" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px">`).join("");
     if (o.options){ sel.innerHTML = o.options.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join(""); sel.value = o.selValue || o.options[0][0]; }
     const btns = o.buttons || [{l:"OK", v:true}].concat(o.cancel === false ? [] : [{l:"Bekor qilish", v:null, c:"alt"}]);
     $("dlgBtns").innerHTML = btns.map((b, i) => `<button class="btn ${b.c || ""}" data-i="${i}">${esc(b.l)}</button>`).join("");
@@ -317,7 +335,8 @@ function uiDialog(o){
     $("dlgBtns").querySelectorAll("button").forEach(b => b.onclick = () => {
       $("dlg").style.display = "none";
       const bt = btns[b.dataset.i];
-      res(bt.v === null ? null : {v: bt.v, input: inp.value.trim(), sel: sel.value});
+      const form = {}; (o.form || []).forEach((f, i) => form[f.k] = $("dlgForm").querySelector(`[data-f="${i}"]`).value.trim());
+      res(bt.v === null ? null : {v: bt.v, input: inp.value.trim(), sel: sel.value, form});
     });
   }));
   dlgQ = p.catch(() => {});
@@ -543,6 +562,30 @@ async function facesFromFiles(files){
   return {descs, thumb, bad};
 }
 function sortStudents(g){ g.students.sort((a, b) => a.name.localeCompare(b.name)); }
+const INFO = [["birth","Tug'ilgan sana","fBirth","date"],["phone","Telefon raqami","fPhone","tel"],["parent","Ota-onasi (F.I.Sh)","fParent"],
+              ["parentPhone","Ota-onasining telefoni","fParentPhone","tel"],["addr","Manzil","fAddr"],["note","Izoh","fNote"]];
+function readInfo(){ const o = {}; INFO.forEach(([k,, id]) => { const v = $(id).value.trim(); if (v) o[k] = v; }); return o; }
+function clearForm(){ $("stuName").value = ""; INFO.forEach(([,, id]) => $(id).value = ""); }
+$("stuManual").onclick = () => {
+  const name = $("stuName").value.trim();
+  if (!name){ alert("Familiya va ismni yozing."); return; }
+  const g = G();
+  if (g.students.some(s => s.name.toLowerCase() === name.toLowerCase())){ alert(name + " ro'yxatda allaqachon bor."); return; }
+  g.students.push({id: "s" + Date.now(), name, descs: [], thumb: "", parentChat: "", info: readInfo()});
+  sortStudents(g); save(); renderStudents(); renderGroups(); clearForm();
+  $("stuInfo").textContent = "✅ " + name + " ro'yxatga qo'shildi. Yuzni tanish uchun keyin «+ rasm» bilan rasm qo'shing.";
+};
+async function editStudent(s){
+  const i = s.info || {};
+  const r = await uiDialog({msg: "✏️ Ma'lumotlarni tahrirlash",
+    form: [{k:"name", label:"Familiya, ism", value:s.name}].concat(INFO.map(([k, label,, type]) => ({k, label, type: type === "tel" ? "tel" : (type || "text"), value: i[k] || ""}))),
+    buttons: [{l:"💾 Saqlash", v:"save"}, {l:"Bekor qilish", v:null, c:"alt"}]});
+  if (!r) return;
+  if (!r.form.name){ alert("Ism bo'sh bo'lmasin."); return; }
+  s.name = r.form.name; s.info = {};
+  INFO.forEach(([k]) => { if (r.form[k]) s.info[k] = r.form[k]; });
+  sortStudents(G()); save(); renderStudents(); renderParents();
+}
 async function addStudent(files){
   if (!needReady() || !files.length) return;
   const name = $("stuName").value.trim();
@@ -551,9 +594,9 @@ async function addStudent(files){
   try {
     const r = await facesFromFiles([...files].slice(0, 3));
     if (!r.descs.length){ $("stuInfo").textContent = "❌ Rasmda yuz topilmadi. Yuz aniq ko'rinadigan rasm oling."; return; }
-    G().students.push({id:"s" + Date.now(), name, descs:r.descs, thumb:r.thumb, parentChat:""});
+    G().students.push({id:"s" + Date.now(), name, descs:r.descs, thumb:r.thumb, parentChat:"", info: readInfo()});
     sortStudents(G()); save(); renderStudents(); renderGroups();
-    $("stuName").value = "";
+    clearForm();
     $("stuInfo").textContent = "✅ " + name + " qo'shildi (" + r.descs.length + " ta yuz)" + (r.bad ? ", " + r.bad + " ta rasmda yuz topilmadi" : "");
   } catch(e){ $("stuInfo").textContent = "❌ Xato: " + e.message; }
 }
@@ -577,11 +620,13 @@ function renderStudents(){
   el.innerHTML = g.students.map((s, i) => `
     <div class="stu">
       <img src="${s.thumb || ""}" alt="">
-      <div class="nm">${i+1}. ${esc(s.name)}<small>${s.descs.length} ta yuz rasmi${school() ? (s.parentChat ? " · 👪 ota-ona ulangan" : " · 👪 ulanmagan") : ""}</small></div>
+      <div class="nm">${i+1}. ${esc(s.name)}<small>${s.descs.length ? s.descs.length + " ta yuz rasmi" : "📷 rasm yo'q"}${school() ? (s.parentChat ? " · 👪 ulangan" : " · 👪 ulanmagan") : ""}${s.info && s.info.phone ? " · 📞 " + esc(s.info.phone) : ""}${s.info && s.info.parent ? "<br>👪 " + esc(s.info.parent) + (s.info.parentPhone ? ", " + esc(s.info.parentPhone) : "") : ""}</small></div>
+      <button class="mini" data-edit="${s.id}">✏️</button>
       <button class="mini school-only" data-par="${s.id}">👪</button>
       <span class="mini">+ rasm<input type="file" accept="image/*" multiple data-add="${s.id}"></span>
       <button class="mini" data-del="${s.id}">🗑</button>
     </div>`).join("");
+  el.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editStudent(g.students.find(x => x.id === b.dataset.edit)));
   el.querySelectorAll("[data-add]").forEach(inp => inp.onchange = e => { addPhotos(inp.dataset.add, e.target.files); e.target.value = ""; });
   el.querySelectorAll("[data-par]").forEach(b => b.onclick = () => {
     const s = g.students.find(x => x.id === b.dataset.par);
@@ -775,7 +820,7 @@ async function shareLink(payload, text){
   if (!db.settings.botUser){ alert("Avval Sozlamalarda bot tokenini kiritib, «Botni tekshirish»ni bosing."); return; }
   const url = "https://t.me/" + db.settings.botUser + "?start=" + payload;
   try {
-    if (navigator.share){ await navigator.share({title:"Yo'qlama AI", text: text + "\n", url}); return; }
+    if (navigator.share){ await navigator.share({title:"Sobit Davomati", text: text + "\n", url}); return; }
   } catch(e){ if (e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(text + "\n" + url); alert("Havola nusxalandi. Telegramda kerakli odamga yuboring:\n" + url); }
   catch(e){ await uiPrompt("Havolani nusxalab yuboring:", url); }
@@ -811,9 +856,32 @@ function renderReceivers(){
   $("rc_z").textContent = (c.z ? "✅" : "⏳") + " O'quv ishlari bo'yicha direktor o'rinbosari";
   $("botInfo").textContent = db.settings.botUser ? "Bot: @" + db.settings.botUser : "";
 }
+$("openMine").onclick = () => {
+  if (!db.settings.botUser){ alert("Avval bot tokenini kiritib, «Botni tekshirish»ni bosing."); return; }
+  window.open("https://t.me/" + db.settings.botUser + "?start=t", "_blank");
+  alert("Telegramda START bosgach, shu yerga qaytib «🔄 Ulanganlarni yangilash»ni bosing.");
+};
+document.querySelectorAll("[data-manual]").forEach(b => b.onclick = async () => {
+  const k = b.dataset.manual, who = {t:"O'qituvchi", d:"Direktor", z:"O'rinbosar"}[k];
+  const v = await uiPrompt(who + " Telegram Chat ID raqami (masalan 123456789).\nO'z ID ingizni @userinfobot ko'rsatadi. Bu odam botingizga kamida bir marta START bosgan bo'lishi shart.", db.settings.chats[k] || "");
+  if (v === null) return;
+  if (v && !/^-?\d{5,15}$/.test(v)){ alert("Chat ID faqat raqamlardan iborat bo'ladi."); return; }
+  db.settings.chats[k] = v; save(); renderReceivers();
+  if (v) alert("✅ Saqlandi. «📨 O'zimga sinov xabari» bilan tekshirib ko'ring.");
+});
+$("tMsgBtn").onclick = async () => {
+  const t = $("tMsg").value.trim();
+  if (!t){ alert("Xabar matnini yozing."); return; }
+  try {
+    if (!db.settings.chats.t) await syncLinks();
+    if (!db.settings.chats.t) throw new Error("O'qituvchi Telegrami ulanmagan. «📲 Botni ochish» yoki «🔢» orqali ulang.");
+    await tg("sendMessage", {chat_id: db.settings.chats.t, text: "📝 " + t});
+    $("tMsg").value = ""; alert("✅ Yuborildi.");
+  } catch(e){ alert("❌ " + e.message); }
+};
 document.querySelectorAll("[data-link]").forEach(b => b.onclick = () => {
   const who = {t:"o'qituvchi (o'zingiz)", d:"maktab direktori", z:"o'quv ishlari bo'yicha direktor o'rinbosari"}[b.dataset.link];
-  shareLink(b.dataset.link, "Yo'qlama AI: " + who + " sifatida ulanish uchun havolani ochib START tugmasini bosing:");
+  shareLink(b.dataset.link, "Sobit Davomati: " + who + " sifatida ulanish uchun havolani ochib START tugmasini bosing:");
 });
 $("checkBot").onclick = async () => {
   try { const me = await tg("getMe"); db.settings.botUser = me.username; save(); renderReceivers();
@@ -826,7 +894,7 @@ $("syncBtn").onclick = async () => {
 };
 $("testMsg").onclick = async () => {
   try { if (!db.settings.chats.t) await syncLinks(); if (!db.settings.chats.t) throw new Error("Avval o'z havolangizni ochib botda START bosing.");
-        await tg("sendMessage", {chat_id: db.settings.chats.t, text:"✅ Yo'qlama AI ulandi!"}); alert("✅ Sinov xabari yuborildi."); }
+        await tg("sendMessage", {chat_id: db.settings.chats.t, text:"✅ Sobit Davomati ulandi!"}); alert("✅ Sinov xabari yuborildi."); }
   catch(e){ alert("❌ " + e.message); }
 };
 function nowParts(){
