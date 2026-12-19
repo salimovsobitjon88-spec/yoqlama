@@ -123,6 +123,10 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
     <div class="sum"><div class="g" id="cntP">0</div><div class="r" id="cntA">0</div></div>
     <p class="muted" id="resHint">Xato bo'lsa, belgini qo'lda o'zgartiring.</p>
     <div id="resList"></div>
+    <div id="autoBar" style="display:none;background:#eff6ff;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px;color:#1e3a8a">
+      <div id="autoTxt"></div>
+      <div id="autoBtns" style="display:flex;gap:8px;margin-top:8px"><button class="mini" id="autoNow" style="background:#2563eb;color:#fff">✈️ Hozir yuborish</button><button class="mini" id="autoStop">⏸ To'xtatish</button></div>
+    </div>
     <button class="btn green" id="sendBtn">✈️ Telegramga yuborish</button>
     <button class="btn alt" id="clearBtn">🔄 Yangi yo'qlama</button>
   </div>
@@ -297,6 +301,11 @@ body.school .rcv.school-only,body.school .stu .school-only{display:flex}
     <p class="muted">Istalgan eslatma yoki ma'lumotni o'zingizning (o'qituvchi) Telegramingizga yuboring.</p>
     <textarea id="tMsg" rows="3" placeholder="Masalan: Ertaga 411-guruhda nazorat ishi"></textarea>
     <button class="btn" id="tMsgBtn">✈️ Telegramga yuborish</button>
+  </div>
+  <div class="card">
+    <h2>Avtomatik yuborish</h2>
+    <label style="display:flex;gap:10px;align-items:center;font-size:15px;color:#0f172a"><input type="checkbox" id="sAuto" style="width:22px;height:22px"> Rasm tahlil qilingach, 15 soniyadan keyin yo'qlamani o'qituvchiga avtomatik yuborish</label>
+    <p class="muted">Xabarda kelmaganlar tepada qizil katta harflarda, kelganlar pastda mayda qora harflarda bo'ladi (rasm ko'rinishida).</p>
   </div>
   <div class="card">
     <h2>Aniqlik</h2>
@@ -778,26 +787,27 @@ async function runAttendance(files){
     } catch(e){ console.error(e); alert("Rasmni tahlil qilishda xato: " + e.message); }
   }
   $("attInfo").textContent = photoCount + " ta rasm tahlil qilindi" + (unknownCount ? ", " + unknownCount + " ta yuz tanilmadi (qizil)" : "") + ". Yana rasm qo'shish mumkin.";
-  renderResults();
+  renderResults(); scheduleAuto();
 }
 function renderResults(){
   const g = G();
   $("resCard").style.display = "block";
-  $("resHint").textContent = school()
-    ? "Diqqat: kelmagan deb belgilanganlarning ota-onasiga xabar boradi. Yuborishdan oldin har birini tekshiring."
-    : "Xato bo'lsa, belgini qo'lda o'zgartiring.";
+  $("resHint").textContent = "Xato bo'lsa, belgini qo'lda o'zgartiring." + (school() ? " Ota-onalarga xabar faqat pastdagi tugmani bosganingizda ketadi." : "");
+  $("sendBtn").textContent = school() ? "👪 Kelmaganlarning ota-onasiga xabar" : "✈️ O'qituvchiga qayta yuborish";
   $("resList").innerHTML = g.students.map(s => {
     const p = present.has(s.id);
     return `<label class="res ${p ? "p" : "a"}"><input type="checkbox" data-id="${s.id}" ${p ? "checked" : ""}> ${esc(s.name)}</label>`;
   }).join("");
   $("resList").querySelectorAll("input").forEach(cb => cb.onchange = () => {
-    cb.checked ? present.add(cb.dataset.id) : present.delete(cb.dataset.id); renderResults();
+    cb.checked ? present.add(cb.dataset.id) : present.delete(cb.dataset.id); renderResults(); if (autoTimer) scheduleAuto();
   });
   const p = g.students.filter(s => present.has(s.id)).length;
   $("cntP").textContent = "✅ Kelgan: " + p;
   $("cntA").textContent = "❌ Kelmagan: " + (g.students.length - p);
 }
 function resetAttendance(){
+  if (typeof cancelAuto === "function" && $("autoBar")) cancelAuto();
+  reportSent = false;
   present = new Set(); photoCount = 0; unknownCount = 0;
   $("previews").innerHTML = ""; $("attInfo").textContent = ""; $("resCard").style.display = "none";
 }
@@ -965,45 +975,124 @@ async function sendJobs(jobs, btn, label){
   return ok;
 }
 
-$("sendBtn").onclick = async () => {
-  const g = G(), S = db.settings, c = S.chats, w = W();
-  try { await syncLinks(); } catch(e){}
+/* ===== Yo'qlama hisoboti: rasm (qizil katta / qora mayda) va matn ===== */
+function wrapLines(ctx, text, maxW){
+  const words = text.split(" "), out = []; let line = "";
+  for (const w of words){ const t = line ? line + " " + w : w; if (ctx.measureText(t).width > maxW && line){ out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); return out;
+}
+function reportImage(g, subj, P, A, date, time){
+  const W = 1080, pad = 56, c = document.createElement("canvas"), ctx = c.getContext("2d");
+  const F = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+  const info = [g.name + (school() ? " · " + g.smena + "-smena" : ""), subj ? "Fan: " + subj : "", db.settings.teacher ? "O'qituvchi: " + db.settings.teacher : "", date + ", " + time].filter(Boolean);
+  // balandlikni hisoblash
+  ctx.font = "800 54px " + F;
+  const redLines = A.flatMap((s, i) => wrapLines(ctx, (i + 1) + ". " + s.name.toUpperCase(), W - pad * 2));
+  const colW = (W - pad * 2 - 30) / 2;
+  ctx.font = "400 26px " + F;
+  const half = Math.ceil(P.length / 2), rows = Math.max(half, P.length - half);
+  let H = pad + 60 + info.length * 40 + 40 + 70 + (A.length ? redLines.length * 70 : 70) + 50 + 50 + rows * 36 + pad + 30;
+  c.width = W; c.height = H;
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#2563eb"; ctx.fillRect(0, 0, W, 14);
+  let y = pad + 40;
+  ctx.fillStyle = "#0f172a"; ctx.font = "800 44px " + F; ctx.fillText("Yo'qlama — " + (db.settings.org || "Sobit Davomati"), pad, y);
+  y += 20; ctx.fillStyle = "#64748b"; ctx.font = "400 30px " + F;
+  for (const t of info){ y += 40; ctx.fillText(t, pad, y); }
+  y += 70;
+  ctx.fillStyle = "#dc2626"; ctx.font = "800 46px " + F;
+  ctx.fillText("KELMAGANLAR: " + A.length + " / " + g.students.length, pad, y);
+  ctx.fillRect(pad, y + 14, W - pad * 2, 5);
+  y += 20;
+  ctx.font = "800 54px " + F;
+  if (!A.length){ y += 70; ctx.fillStyle = "#16a34a"; ctx.fillText("Hamma darsda ✓", pad, y); }
+  else for (const l of redLines){ y += 70; ctx.fillText(l, pad, y); }
+  y += 70;
+  ctx.fillStyle = "#0f172a"; ctx.font = "600 28px " + F;
+  ctx.fillText("Kelganlar: " + P.length, pad, y);
+  y += 12; ctx.fillStyle = "#e2e8f0"; ctx.fillRect(pad, y, W - pad * 2, 2);
+  ctx.fillStyle = "#111827"; ctx.font = "400 26px " + F;
+  P.forEach((s, i) => {
+    const col = i < half ? 0 : 1, row = col ? i - half : i;
+    let t = (i + 1) + ". " + s.name; while (ctx.measureText(t).width > colW && t.length > 4) t = t.slice(0, -2) + "…";
+    ctx.fillText(t, pad + col * (colW + 30), y + 36 + row * 36);
+  });
+  ctx.fillStyle = "#94a3b8"; ctx.font = "400 22px " + F; ctx.fillText("Sobit Davomati", W - pad - 170, H - 24);
+  return c.toDataURL("image/jpeg", 0.9);
+}
+function reportData(){
+  const g = G(), S = db.settings, {date, time} = nowParts(), subj = chosenSubject(g);
   const P = g.students.filter(s => present.has(s.id)), A = g.students.filter(s => !present.has(s.id));
-  const {date, time} = nowParts();
-  const subj = chosenSubject(g);
   const head = (S.org ? "🏫 " + esc(S.org) + "\n" : "") + "👥 " + esc(g.name) + (school() ? " · " + g.smena + "-smena" : "") + "\n"
     + (subj ? "📘 Fan: " + esc(subj) + "\n" : "") + (S.teacher ? "👤 O'qituvchi: " + esc(S.teacher) + "\n" : "") + "📅 " + date + ", " + time + "\n\n";
+  const red = A.length ? A.map((s, i) => "🔴 <b>" + (i + 1) + ". " + esc(s.name.toUpperCase()) + "</b>").join("\n") : "✅ <b>Hamma darsda</b>";
   const full = "📋 <b>Yo'qlama</b>\n" + head
-    + "✅ <b>Kelganlar (" + P.length + "/" + g.students.length + "):</b>\n" + numList(P) + "\n\n"
-    + "❌ <b>Kelmaganlar (" + A.length + "):</b>\n" + numList(A);
-  const absentOnly = "❌ <b>Darsga kelmaganlar</b>\n" + head
-    + (A.length ? numList(A) + "\n\nJami: " + A.length + " / " + g.students.length : "✅ Hamma " + w.stuL + " darsda.");
-
-  const jobs = [], used = new Set();
-  const add = (chat, text, who) => { if (chat && !used.has(chat)){ used.add(chat); jobs.push([chat, text, who]); } };
-  if (subj && subjChats()[subj]) add(subjChats()[subj], full, "fan o'qituvchisi");
-  add(c.t, full, "siz");
-  let noParent = 0;
-  if (school()){
-    add(c.d, absentOnly, "direktor"); add(c.z, absentOnly, "o'rinbosar"); add(g.classChat, absentOnly, "sinf rahbari");
-    A.forEach(s => {
-      if (!s.parentChat){ noParent++; return; }
-      jobs.push([s.parentChat,
-        "Hurmatli ota-ona!\n\nBugun (" + date + ", soat " + time + ")" + (subj ? " <b>" + esc(subj) + "</b> faniga" : "")
-        + " farzandingiz <b>" + esc(s.name) + "</b> darsga kirmadi.\n\n"
-        + "📞 Iltimos, farzandingizga qo'ng'iroq qiling, qayerdaligini va darsga kirmaganlik sababini so'rang.\n\n"
-        + (S.org ? esc(S.org) : "Maktab ma'muriyati"), "ota-ona: " + s.name]);
-    });
+    + "🔴 <b>KELMAGANLAR: " + A.length + " / " + g.students.length + "</b>\n" + red + "\n\n"
+    + "<blockquote expandable>Kelganlar (" + P.length + "):\n" + (P.map((s, i) => (i + 1) + ". " + esc(s.name)).join("\n") || "—") + "</blockquote>";
+  const absentOnly = "🔴 <b>Darsga kelmaganlar</b>\n" + head + (A.length ? red + "\n\nJami: " + A.length + " / " + g.students.length : "✅ Hamma darsda.");
+  return {g, S, date, time, subj, P, A, full, absentOnly};
+}
+let reportSent = false;
+async function sendTeacherReport(auto){
+  const d = reportData(), c = d.S.chats;
+  try { await syncLinks(); } catch(e){}
+  const teach = [...new Set([d.subj && subjChats()[d.subj], c.t].filter(Boolean))];
+  const staff = school() ? [...new Set([c.d, c.z, d.g.classChat].filter(x => x && !teach.includes(x)))] : [];
+  if (!teach.length && !staff.length){
+    $("autoTxt").textContent = "⚠️ Yo'qlama yuborilmadi: o'qituvchi Telegrami ulanmagan (⚙️ → Qabul qiluvchilar).";
+    $("autoBar").style.display = "block"; if (!auto) alert("O'qituvchi Telegrami ulanmagan. ⚙️ Sozlamalar → Qabul qiluvchilar bo'limida ulang."); return false;
   }
-  if (!jobs.length){ alert("Hech kim ulanmagan." + (subj ? " «" + subj + "» fani o'qituvchisini" : "") + " ⚙️ Sozlamalar → Qabul qiluvchilar bo'limida ulang."); return; }
-  const parentCount = jobs.filter(j => j[2].startsWith("ota-ona")).length;
-  let msg = (subj ? "Fan: " + subj + "\n" : "⚠️ Fan nomi aniqlanmadi (Jadval yoki Sozlamalarni to'ldiring)\n")
-    + "Yuboriladi:\n• " + jobs.filter(j => !j[2].startsWith("ota-ona")).map(j => j[2]).join(", ");
-  if (school()) msg += "\n• " + parentCount + " ta ota-onaga xabar" + (noParent ? " (" + noParent + " tasi ulanmagan)" : "");
-  if (!await uiConfirm(msg + "\n\nDavom etamizmi?")) return;
-  const ok = await sendJobs(jobs, $("sendBtn"), "✈️ Telegramga yuborish");
-  db.history.unshift({when: date + ", " + time, group: g.name + (subj ? " · " + subj : ""), p: P.length, total: g.students.length, absent: A.map(s => s.name), sent: ok});
-  db.history = db.history.slice(0, 50); save(); renderHistory();
+  $("autoTxt").textContent = "⏳ Yuborilmoqda…"; $("autoBar").style.display = "block"; $("autoBtns").style.display = "none";
+  const img = reportImage(d.g, d.subj, d.P, d.A, d.date, d.time);
+  let ok = 0; const fails = [];
+  for (const chat of teach){
+    try {
+      if (d.full.length <= 1000) await tgPhoto(chat, img, d.full);
+      else { await tgPhoto(chat, img, "📋 Yo'qlama — " + esc(d.g.name)); await tg("sendMessage", {chat_id: chat, text: d.full, parse_mode: "HTML"}); }
+      ok++;
+    } catch(e){ fails.push(e.message); }
+    await sleep(60);
+  }
+  for (const chat of staff){ try { await tg("sendMessage", {chat_id: chat, text: d.absentOnly, parse_mode: "HTML"}); ok++; } catch(e){ fails.push(e.message); } await sleep(60); }
+  const entry = {when: d.date + ", " + d.time, group: d.g.name + (d.subj ? " · " + d.subj : ""), p: d.P.length, total: d.g.students.length, absent: d.A.map(s => s.name), sent: ok};
+  if (reportSent && db.history.length) db.history[0] = entry; else db.history.unshift(entry);
+  db.history = db.history.slice(0, 50); save(); renderHistory(); reportSent = true;
+  $("autoTxt").textContent = fails.length ? "⚠️ " + ok + " ta yuborildi, xato: " + fails[0] : "✅ Yo'qlama o'qituvchiga yuborildi (" + d.time + "). Tuzatsangiz, pastdagi tugma bilan qayta yuboring.";
+  return true;
+}
+let autoTimer = null, autoLeft = 0;
+function scheduleAuto(){
+  if (db.settings.autoSend === false) return;
+  clearInterval(autoTimer); autoLeft = 15; updAuto();
+  autoTimer = setInterval(() => {
+    autoLeft--;
+    if (autoLeft <= 0){ clearInterval(autoTimer); autoTimer = null; sendTeacherReport(true); }
+    else updAuto();
+  }, 1000);
+}
+function updAuto(){
+  $("autoBar").style.display = "block"; $("autoBtns").style.display = "flex";
+  $("autoTxt").textContent = "⏱ " + autoLeft + " soniyadan keyin yo'qlama o'qituvchiga avtomatik yuboriladi. Xato bo'lsa, hozir belgini tuzating.";
+}
+function cancelAuto(){ clearInterval(autoTimer); autoTimer = null; $("autoBar").style.display = "none"; }
+$("autoNow").onclick = () => { clearInterval(autoTimer); autoTimer = null; sendTeacherReport(false); };
+$("autoStop").onclick = () => { cancelAuto(); };
+
+$("sendBtn").onclick = async () => {
+  if (!school()){ cancelAuto(); await sendTeacherReport(false); return; }
+  // Maktab: ota-onalarga (tasdiq bilan)
+  const d = reportData(), S = d.S;
+  try { await syncLinks(); } catch(e){}
+  const withChat = d.A.filter(s => s.parentChat), noParent = d.A.length - withChat.length;
+  if (!d.A.length){ alert("Kelmagan o'quvchi yo'q."); return; }
+  if (!withChat.length){ alert("Kelmaganlarning ota-onasi Telegramga ulanmagan (Ota-onalar bo'limi)."); return; }
+  if (!await uiConfirm(withChat.length + " ta ota-onaga «farzandingiz darsga kelmadi» xabari yuborilsinmi?" + (noParent ? "\n(" + noParent + " tasining ota-onasi ulanmagan)" : "") + "\n\nIsmlarni yana bir bor tekshiring.")) return;
+  const jobs = withChat.map(s => [s.parentChat,
+    "Hurmatli ota-ona!\n\nBugun (" + d.date + ", soat " + d.time + ")" + (d.subj ? " <b>" + esc(d.subj) + "</b> faniga" : "")
+    + " farzandingiz <b>" + esc(s.name) + "</b> darsga kirmadi.\n\n"
+    + "📞 Iltimos, farzandingizga qo'ng'iroq qiling, qayerdaligini va darsga kirmaganlik sababini so'rang.\n\n"
+    + (S.org ? esc(S.org) : "Maktab ma'muriyati"), "ota-ona: " + s.name]);
+  await sendJobs(jobs, $("sendBtn"), "👪 Kelmaganlarning ota-onasiga xabar");
 };
 
 /* ================= Dars jadvali ================= */
@@ -1403,6 +1492,8 @@ $("pasteTok").onclick = async () => {
   try { const me = await tg("getMe"); db.settings.botUser = me.username; save(); renderReceivers(); alert("✅ Bot ulandi: @" + me.username); }
   catch(e){ alert("❌ Token ishlamadi: " + e.message); }
 };
+$("sAuto").checked = db.settings.autoSend !== false;
+$("sAuto").onchange = () => { db.settings.autoSend = $("sAuto").checked; save(); };
 $("sThr").value = db.settings.thr; $("thrVal").textContent = Number(db.settings.thr).toFixed(2);
 $("sThr").oninput = () => { db.settings.thr = Number($("sThr").value); $("thrVal").textContent = db.settings.thr.toFixed(2); save(); };
 $("exportBtn").onclick = () => {
