@@ -4,6 +4,9 @@ import requests
 J = json.load(open('ish.json')); W, H = (1080, 1920) if J.get('tik') else (1280, 720); FPS = 30
 S = requests.Session(); S.headers['User-Agent'] = 'video-zavod/1.0 (https://github.com/%s)' % os.environ.get('GITHUB_REPOSITORY', '')
 run = lambda *a: subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *map(str, a)], check=True)
+if 'mavzu' in J:
+    from mavzu import sahnalar
+    J['sahna'] = sahnalar(S, J['mavzu'], J.get('daqiqa', 1))
 if 'sahna' in J:
     import soundfile as sf, numpy as np
     from kokoro_onnx import Kokoro
@@ -36,7 +39,11 @@ if 'qidir' in J:  # faqat nomzodlarni ko'rsatish: rasmlar varag'i va ro'yxat
 
 def clip(q, need, name):
     q, _, at = q.partition('@')  # 'File:Nom.webm@12' = 12-soniyadan boshlab
-    for c in find(q):
+    L = find(q)
+    if not L:  # yangi klip qolmadi: shu so'z bo'yicha oldingilarini qayta ishlatamiz
+        for x in list(used): used.discard(x)
+        L = find(q)
+    for c in L:
         try:
             with S.get(c['url'], stream=True, timeout=120) as r:
                 r.raise_for_status()
@@ -68,4 +75,4 @@ open('s.srt', 'w').write('\n'.join(f'{i+1}\n{ts(a)} --> {ts(b)}\n{x}\n' for i, (
 br = int(min(6000, 90 * 8000 / t - 140))  # fayl 95 MB dan oshmasin
 run('-f', 'concat', '-safe', 0, '-i', 'l.txt', '-i', 'v.wav', '-vf', "subtitles=s.srt:force_style='FontName=DejaVu Sans,FontSize=%d,Outline=1.2,Shadow=0,MarginV=%d'" % ((11, 60) if J.get('tik') else (17, 24)),
     '-af', 'loudnorm=I=-15:TP=-1.5', '-ar', 48000, '-c:v', 'libx264', '-preset', 'medium', '-b:v', f'{br}k', '-maxrate', f'{br}k', '-bufsize', f'{br*2}k', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-shortest', 'natija.mp4')
-json.dump(dict(id=J['id'], uzunlik=round(t, 1), hajm=os.path.getsize('natija.mp4'), manbalar=credits), open('manba.json', 'w'), ensure_ascii=False, indent=1)
+json.dump(dict(id=J['id'], nom=J.get('nom') or J.get('mavzu', J['id']), uzunlik=round(t, 1), hajm=os.path.getsize('natija.mp4'), manbalar=credits), open('manba.json', 'w'), ensure_ascii=False, indent=1)
