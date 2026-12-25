@@ -4,11 +4,18 @@ import re
 def api(S, til, **p):
     return S.get(f'https://{til}.wikipedia.org/w/api.php', timeout=60, params=dict(action='query', format='json', redirects=1, **p)).json().get('query', {})
 
+LUGAT = {"sher":"Lion","fil":"Elephant","jirafa":"Giraffe","yo'lbars":"Tiger","bo'ri":"Wolf","ayiq":"Bear","zebra":"Zebra",
+    "gepard":"Cheetah","qoplon":"Leopard","begemot":"Hippopotamus","timsoh":"Crocodile","maymun":"Monkey","tulki":"Fox","bug'u":"Deer",
+    "burgut":"Eagle","kit":"Whale","delfin":"Dolphin","akula":"Shark","ilon":"Snake","kenguru":"Kangaroo","panda":"Giant panda",
+    "tuya":"Camel","karkidon":"Rhinoceros"}
+
 def maqola(S, soz):
     """Ingliz Vikipediyasidagi mos maqola nomi. Avval inglizcha nom, keyin o'zbekchadan havola, keyin qidiruv."""
     def aniq(til, t, **p):
         for x in api(S, til, titles=t, prop='pageprops' + ('|langlinks' if p else ''), **p).get('pages', {}).values():
             if 'missing' not in x and 'disambiguation' not in x.get('pageprops', {}): return x
+    soz = re.sub('[‘’ʻʼ`]', "'", soz)
+    if soz.lower() in LUGAT: return LUGAT[soz.lower()]
     T = soz[:1].upper() + soz[1:]
     uz = aniq('uz', T, lllang='en')
     if uz and uz.get('langlinks'): return uz['langlinks'][0]['*']

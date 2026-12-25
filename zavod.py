@@ -12,6 +12,8 @@ if 'sahna' in J:
     from kokoro_onnx import Kokoro
     K = Kokoro('kokoro-v1.0.int8.onnx', 'voices-v1.0.bin')
 used, credits = set(), []
+# mavzu rejimida olinmaydiganlar: eski kinolar va noxush kadrlar
+BAD = re.compile(r'(?<!\d)1[89]\d\d(?!\d)|electrocut|\bdead|death|kill|hunt|slaughter|carcass|blood|abuse|circus|mating|\bsex|sea.?lion|dream|tarzan|trailer|vocaliz', re.I)
 strip = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', '', s or ''))).strip()
 
 def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
@@ -27,9 +29,13 @@ def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
     for p in sorted(r.get('query', {}).get('pages', {}).values(), key=lambda p: p.get('index', 0)):
         v = p['videoinfo'][0]; m = v['extmetadata']; lic = strip(m.get('LicenseShortName', {}).get('value'))
         if (p['title'] in used and not q.startswith('File:')) or not re.match(r'(CC0|Public domain|CC BY \d)', lic, re.I) or v.get('duration', 0) < 5 or v['height'] < 480: continue
+        if 'mavzu' in J and (lic.lower().startswith('public') or BAD.search(p['title']) or v['duration'] > 900): continue
         d = [x for x in v.get('derivatives', []) if x.get('height') and 480 <= x['height'] <= 1080]
         url = max(d, key=lambda x: x['height'])['src'] if d else v['url']
         out.append(dict(t=p['title'], url=url, dur=v['duration'], h=v['height'], th=v.get('thumburl'), page=v['descriptionurl'], lic=lic, by=strip(m.get('Artist', {}).get('value'))[:80]))
+    if 'mavzu' in J and not q.startswith('File:'):  # nomida shu so'z borlarigina
+        w = re.compile(r'\b%s(e?s)?\b' % re.escape(q.split()[-1]), re.I)
+        out = [c for c in out if w.search(c['t'])]
     return out
 
 if 'qidir' in J:  # faqat nomzodlarni ko'rsatish: rasmlar varag'i va ro'yxat
