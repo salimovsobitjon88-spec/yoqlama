@@ -101,7 +101,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const inClaude = !!window.claude; // Claude ichida tashqi so'rovlar yopiq: faqat namuna ko'rsatiladi
 let S = { key: '', chans: [], q: {}, plan: [] };
 try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast("Telefon xotirasiga saqlab bo'lmadi."); } };
+let dirty = true; const keep = () => { dirty = true; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast("Telefon xotirasiga saqlab bo'lmadi."); } };
 let tT; const toast = m => { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tT); tT = setTimeout(() => $('toast').hidden = true, 4500); };
 const num = n => n == null ? 'yashirin' : n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' mlrd' : n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mln' : n >= 1e4 ? Math.round(n / 1e3) + ' ming' : n >= 1e3 ? (n / 1e3).toFixed(1).replace('.', ',') + ' ming' : String(Math.round(n));
 const xx = r => (r >= 10 ? Math.round(r) : r.toFixed(1).replace('.', ',')) + 'x';
@@ -154,7 +154,7 @@ async function ig(path, tok, p = {}, method = 'GET') {
   throw Object.assign(new Error(e.code === 190 ? "Instagram tokeni noto'g'ri yoki muddati tugagan. Yangisini kiriting." : e.code === 10 || e.code === 200 ? "Tokenda bu amal uchun ruxsat yo'q." : e.code === 4 || e.code === 17 ? "Instagram so'rovlar chegarasi to'ldi. Bir soatdan keyin urinib ko'ring." : 'Instagram xatosi: ' + (e.message || r.status)), { code: e.code });
 }
 async function pullIG(tok, own = true) {
-  const me = await ig('me', tok, { fields: 'user_id,username,name,profile_picture_url,followers_count,media_count' }), id = 'ig' + (me.user_id || me.id), old = S.chans.find(c => c.id === id);
+  const me = await ig('me', tok, { fields: 'user_id,username,name,profile_picture_url,followers_count,media_count' }), id = 'ig' + (me.user_id || me.id), old = S.chans.find(c => c.id === id) || S.chans.find(c => c.pf === 'ig' && c.h?.toLowerCase() === me.username.toLowerCase());
   let rt = old?.tok === tok ? old.rt : Date.now();
   if (Date.now() - rt > 7 * 864e5) try { tok = (await ig('refresh_access_token', tok, { grant_type: 'ig_refresh_token' })).access_token || tok; rt = Date.now(); } catch {} // token 60 kunlik, ilova ochilganda o'zi uzaytiriladi
   const L = (await ig('me/media', tok, { fields: 'id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count', limit: 30 })).data || [], vids = [];
@@ -249,7 +249,7 @@ function chanDlg(c) {
 let cur;
 function vidDlg(o) {
   cur = o; const v = o.v, d = days(v.p);
-  $('dlg').innerHTML = `<h2>${esc(v.t)}</h2><p class="dim">${esc(o.c.t)} · ${ago(v.p)}${v.d ? ' · ' + dur(v.d) : ''}</p><div class="nums"><div><b>${num(v.v)}</b><span>ko'rish</span></div><div><b>${num(v.v / d)}</b><span>kuniga o'rtacha</span></div>${o.r ? `<div><b>${xx(o.r)}</b><span>odatdagiga nisbatan</span></div>` : ''}<div><b>${v.v ? ((v.l + v.c) / v.v * 100).toFixed(1).replace('.', ',') : 0}%</b><span>like va izoh ulushi</span></div>${v.sv != null ? `<div><b>${num(v.sv)}</b><span>saqlagan</span></div>` : ''}${v.sh != null ? `<div><b>${num(v.sh)}</b><span>ulashgan</span></div>` : ''}</div>${v.g?.length ? `<p class="dim">Teglari</p><div class="chips">${v.g.map(g => `<button data-word="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}<div class="act"><button class="main" data-claude>Claude uchun nusxalash</button>${v.hue == null ? `${o.c.pf === 'tt' ? '' : "<button data-cm>Izohlarni o'qish</button>"}<a href="${/^https:\/\//.test(v.u || '') ? esc(v.u) : 'https://www.youtube.com/watch?v=' + esc(v.id)}" target="_blank" rel="noopener" style="align-self:center;padding:10px">${PF[pfOf(o.c)]}'da ochish</a>` : ''}<button data-close>Yopish</button></div><div id="cms"></div>`;
+  $('dlg').innerHTML = `<h2>${esc(v.t)}</h2><p class="dim">${esc(o.c.t)} · ${ago(v.p)}${v.d ? ' · ' + dur(v.d) : ''}</p><div class="nums"><div><b>${num(v.v)}</b><span>ko'rish</span></div><div><b>${num(v.v / d)}</b><span>kuniga o'rtacha</span></div>${o.r ? `<div><b>${xx(o.r)}</b><span>odatdagiga nisbatan</span></div>` : ''}<div><b>${v.v ? ((v.l + v.c) / v.v * 100).toFixed(1).replace('.', ',') : 0}%</b><span>like va izoh ulushi</span></div>${v.sv != null ? `<div><b>${num(v.sv)}</b><span>saqlagan</span></div>` : ''}${v.sh != null ? `<div><b>${num(v.sh)}</b><span>ulashgan</span></div>` : ''}</div>${v.g?.length ? `<p class="dim">Teglari</p><div class="chips">${v.g.map(g => `<button data-word="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}<div class="act"><button class="main" data-claude>Claude uchun nusxalash</button>${v.hue == null ? `${o.c.pf === 'tt' || (o.c.pf === 'ig' && !o.c.tok) ? '' : "<button data-cm>Izohlarni o'qish</button>"}<a href="${/^https:\/\//.test(v.u || '') ? esc(v.u) : 'https://www.youtube.com/watch?v=' + esc(v.id)}" target="_blank" rel="noopener" style="align-self:center;padding:10px">${PF[pfOf(o.c)]}'da ochish</a>` : ''}<button data-close>Yopish</button></div><div id="cms"></div>`;
   $('dlg').open || $('dlg').showModal(); $('dlg').scrollTop = 0;
 }
 async function copy(t, ok = 'Nusxalandi. Claude chatiga joylang.') { try { await navigator.clipboard.writeText(t); toast(ok); } catch { if (!$('cms')) return toast("Nusxalab bo'lmadi."); $('cms').innerHTML = '<p class="dim">Matnni belgilab, nusxa oling:</p><textarea rows="8" id="cpt"></textarea>'; $('cpt').value = t; $('cpt').select(); } }
@@ -281,9 +281,52 @@ function setPage() {
   const q = quota(), host = location.origin + '/*';
   $('hero').innerHTML = `<h1>${S.key ? 'Ulangan' : 'YouTube\'ga ulash'}</h1><p>Bugun ${q.u.toLocaleString('ru')} / 10 000 birlik va ${q.s} / 100 qidiruv ishlatildi. Hisob har kuni Toshkent vaqti bilan taxminan 13:00 da yangilanadi.</p>`;
   $('p-set').innerHTML = `<form id="kf"><label class="fld">Google API kalit<input id="key-in" type="password" autocomplete="off" placeholder="${S.key ? 'Kalit saqlangan. Almashtirish uchun yangisini yozing' : 'AIza…'}" ${inClaude ? 'disabled' : ''}></label><button class="main" ${inClaude ? 'disabled' : ''}>Saqlash va tekshirish</button></form><p class="dim">${inClaude ? "Bu ko'rgazma, kalit kiritilmaydi. Ilova o'z manzilida ochilganda bu maydon ishlaydi." : "Kalit faqat shu telefonda saqlanadi va faqat YouTube'ga yuboriladi."}</p>${S.key ? '<button id="kdel">Kalitni o\'chirish</button>' : ''}
-<h2>Bepul kalit olish</h2><ol class="st"><li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a>'da yangi loyiha yaratiladi. Karta kerak emas.</li><li><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> sahifasida Enable bosiladi.</li><li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> sahifasida Create credentials → API key tanlanadi.</li><li>Kalit sozlamasida Websites cheklovi yoqilib, <b>${esc(inClaude ? 'ilova manzili' : host)}</b> yoziladi. Shunda kalitni boshqa sayt ishlata olmaydi.</li><li>Kalit nusxalanib, yuqoridagi maydonga qo'yiladi.</li></ol>
+${linkBox()}<h2>Bepul kalit olish</h2><ol class="st"><li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a>'da yangi loyiha yaratiladi. Karta kerak emas.</li><li><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> sahifasida Enable bosiladi.</li><li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> sahifasida Create credentials → API key tanlanadi.</li><li>Kalit sozlamasida Websites cheklovi yoqilib, <b>${esc(inClaude ? 'ilova manzili' : host)}</b> yoziladi. Shunda kalitni boshqa sayt ishlata olmaydi.</li><li>Kalit nusxalanib, yuqoridagi maydonga qo'yiladi.</li></ol>
 ${inClaude ? '' : `<h2>Zaxira</h2><div class="act"><button id="bk">Zaxirani nusxalash</button><button id="rs">Zaxiradan tiklash</button></div><p class="dim">Kanallar va reja saqlanadi. Kalit va Instagram tokenlari xavfsizlik uchun zaxiraga kirmaydi.</p><div id="cms"></div>`}`;
 }
+
+/* ---------- Claude bilan aloqa ----------
+   Ilova holatini (kalit va tokenlarsiz) o'z serveriga yozadi, Claude qoldirgan buyruqlarni olib bajaradi. */
+const SB = 'https://dhnhbgsjzrvtqggyswxw.supabase.co/rest/v1/rpc/', SK = 'sb_publishable_aB08q2ALRit-FMb5FmZc8A_Lqc-d7XP';
+const rpc = async (f, b) => { const r = await fetch(SB + f, { method: 'POST', headers: { apikey: SK, 'content-type': 'application/json' }, body: JSON.stringify(b) }); if (!r.ok) throw new Error("Claude bilan aloqa serveri javob bermadi."); return r.status === 204 ? null : r.json(); };
+const str = (x, n = 200) => String(x ?? '').slice(0, n), nn = x => x == null || isNaN(+x) ? null : +x, https = x => /^https:\/\//.test(x || '') ? str(x, 900) : '';
+const planOf = a => S.plan.find(x => x.id === a.id) || S.plan.find(x => !x.done && x.t.toLowerCase() === str(a.t).toLowerCase());
+const pfs = a => { const p = (Array.isArray(a) ? a : ['yt', 'ig', 'tt']).filter(k => PF[k]); return p.length ? p : ['yt', 'ig', 'tt']; };
+const chanOf = a => S.chans.find(c => c.id === a.id) || S.chans.find(c => c.t.toLowerCase() === str(a.t).toLowerCase() || (c.h && c.h.replace('@', '').toLowerCase() === str(a.t).replace('@', '').toLowerCase()));
+const must = (x, m) => { if (!x) throw new Error(m); return x; };
+const OPS = {
+  reja_qosh: a => { const x = { id: uid(), t: str(must(a.t, "Nomi yo'q."), 100), c: str(a.c, 4000), at: /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(a.at || '') ? a.at : '', pf: pfs(a.pf), ok: [], done: false }; S.plan.push(x); return { id: x.id }; },
+  reja_ozgartir: a => { const x = must(planOf(a), 'Reja topilmadi.'); if (a.yangi_t) x.t = str(a.yangi_t, 100); if (a.c != null) x.c = str(a.c, 4000); if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(a.at || '')) x.at = a.at; if (a.pf) { x.pf = pfs(a.pf); x.ok = x.ok.filter(k => x.pf.includes(k)); } if (a.ok) x.ok = pfs(a.ok).filter(k => x.pf.includes(k)); x.done = x.pf.every(k => x.ok.includes(k)); return { id: x.id, done: x.done }; },
+  reja_ochir: a => { const x = must(planOf(a), 'Reja topilmadi.'); S.plan = S.plan.filter(y => y !== x); return { ochirildi: x.t }; },
+  kanal_qosh: async a => { must(S.key, 'Ilovada Google API kalit kiritilmagan.'); const c = await pull(must(refOf(str(a.ref)), 'Kanal nomi tushunarsiz.'), !!a.own); return { id: c.id, t: c.t, subs: c.subs }; },
+  akkaunt: a => { // Instagram yoki TikTok raqamlarini Claude yuboradi
+    must(a.pf === 'ig' || a.pf === 'tt', "pf 'ig' yoki 'tt' bo'lishi kerak."); const h = str(must(a.h, "Akkaunt nomi yo'q."), 60).replace('@', ''), old = S.chans.find(c => c.pf === a.pf && (c.h || '').toLowerCase() === h.toLowerCase()), subs = nn(a.subs) ?? old?.subs ?? null;
+    if (old?.tok) return { otkazildi: "Bu akkaunt o'z tokeni bilan yangilanadi." };
+    const V = (Array.isArray(a.vids) ? a.vids : []).slice(0, 60).filter(v => nn(v.v) != null && !isNaN(new Date(v.p))).map(v => ({ id: str(v.id || uid(), 60), t: str(v.t || 'Video', 140), p: new Date(v.p).toISOString(), d: nn(v.d) || 0, s: v.s !== false, v: +v.v, l: nn(v.l) || 0, c: nn(v.c) || 0, r: nn(v.r) ?? undefined, sv: nn(v.sv) ?? undefined, sh: nn(v.sh) ?? undefined, g: (Array.isArray(v.g) ? v.g : []).slice(0, 12).map(g => str(g, 50)), u: https(v.u) || (a.pf === 'ig' ? 'https://www.instagram.com/' : 'https://www.tiktok.com/@') + h, im: https(v.im) }));
+    const ids = new Set(V.map(v => v.id)), vids = V.concat((old?.vids || []).filter(v => !ids.has(v.id))).sort((x, y) => y.p.localeCompare(x.p)).slice(0, 60);
+    const c = { id: old?.id || a.pf + h.toLowerCase(), pf: a.pf, own: a.own !== false, t: str(a.t || old?.t || '@' + h, 80), h, im: https(a.im) || old?.im || '', subs, views: null, n: nn(a.n) ?? vids.length, at: Date.now(), vids, log: logOf(old, subs, null), src: 'claude' };
+    old ? S.chans[S.chans.indexOf(old)] = c : S.chans.push(c); return { id: c.id, videolar: vids.length };
+  },
+  kanal_ochir: a => { const c = must(chanOf(a), 'Kanal topilmadi.'); S.chans = S.chans.filter(x => x !== c); return { ochirildi: c.t }; },
+  yangila: async () => { await refresh(0); return { kanallar: S.chans.length, xatolar: S.chans.filter(c => c.err).map(c => c.t + ': ' + c.err) }; },
+  mavzu: async a => { must(S.key, 'Ilovada Google API kalit kiritilmagan.'); must(!busy, 'Boshqa qidiruv ketyapti.'); Q = { q: must(str(a.q, 100), "Mavzu yo'q."), reg: str(a.reg, 2).toUpperCase(), lang: str(a.lang, 5), per: nn(a.per) || 30, kind: ['any', 'short', 'medium', 'long'].includes(a.kind) ? a.kind : 'any' }; RES = null; await topic(); must(RES, 'Natija topilmadi yoki qidiruv xato berdi.'); return { ...RES, list: RES.list.slice(0, 15).map(o => ({ t: o.v.t, v: o.v.v, p: o.v.p, d: o.v.d, id: o.v.id, kanal: o.c.t, subs: o.c.subs, g: o.v.g })) }; },
+  korsat: a => { must(P[a.p], "Bunday bo'lim yo'q."); page = a.p; return {}; }
+};
+let link = '', busyL = false, linkMsg = '';
+async function talk() {
+  if (!S.sec || inClaude || busyL || document.hidden) return; busyL = true;
+  try {
+    let st = null; if (S.linked && dirty) { dirty = false; st = { chans: S.chans.map(({ tok, rt, ...c }) => c), plan: S.plan, q: S.q, kalit: !!S.key, vaqt: new Date().toISOString() }; }
+    let j; try { j = await rpc('radar_sync', { p_secret: S.sec, p_state: st, p_ack: S.ack || [] }); } catch (e) { if (st) dirty = true; throw e; }
+    if (j.error) throw new Error("Claude bilan ulanib bo'lmadi."); const was = S.linked; S.linked = j.ok; link = j.code || ''; linkMsg = ''; S.ack = [];
+    if (!j.ok && was) toast('Claude aloqasi uzilgan. Sozlamada qayta ulash mumkin.');
+    if (j.ok && !was) { toast('Claude ulandi.'); dirty = true; }
+    if (j.cmds?.length) { S.did ??= []; for (const c of j.cmds) { if (S.did.includes(c.id)) { S.ack.push({ id: c.id, r: { ok: true } }); continue; } let r; try { r = { ok: true, ...await must(Object.hasOwn(OPS, c.op) && OPS[c.op], "Noma'lum buyruq.")(c.args || {}) }; } catch (e) { r = { ok: false, xato: e.message }; } S.did = [...S.did, c.id].slice(-200); S.ack.push({ id: c.id, r }); keep(); } toast(`Claude ${j.cmds.length} ta buyruq bajardi.`); if (!document.activeElement?.closest('form') && !$('dlg').open) show(); setTimeout(talk, 300); }
+    else if (page === 'set' && (was !== S.linked || link) && !document.activeElement?.closest('form')) show();
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+  } catch (e) { linkMsg = e.message; } finally { busyL = false; }
+}
+const linkBox = () => inClaude ? '' : `<h2>Claude bilan boshqarish</h2>` + (!S.sec ? `<p>Ulangandan keyin Claude chatida oddiy gap bilan reja qo'shish, kanal qo'shish, mavzu tekshirish va hisobot olish mumkin.</p><button id="ln" class="main">Claude'ga ulash</button>` : S.linked ? `<p><b>Ulangan.</b> Buyruqlar ilova ochiq turganda bir necha soniyada, yopiq bo'lsa keyingi ochilganda bajariladi. Kalit va tokenlar Claude'ga yuborilmaydi.</p><button id="lx">Aloqani uzish</button>` : `<p>Claude chatiga shu buyruq yoziladi:</p><p style="font:700 22px/1.3 'Red Hat Display',system-ui">Kanal radar kodi ${esc(link || '…')}</p><div class="act"><button id="lc" class="main" ${link ? '' : 'disabled'}>Nusxalash</button><button id="lx">Bekor qilish</button></div><p class="dim">Kod bir soat amal qiladi. ${esc(linkMsg)}</p>`);
 
 /* ---------- Boshqaruv ---------- */
 let page = 'radar'; const P = { radar, chan: chanPage, plan: planPage, topic: topicPage, set: setPage };
@@ -295,8 +338,8 @@ function show(p = page) {
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) { show(b.dataset.p); $('scroll').scrollTop = 0; } };
 let up = false;
 async function refresh(old) {
-  if (up || inClaude || !S.chans.some(c => pfOf(c) === 'ig' || (pfOf(c) === 'yt' && S.key))) return; up = true; $('ref').disabled = true; $('ref').textContent = 'Yangilanmoqda…'; let bad;
-  for (const c of [...S.chans]) if (Date.now() - c.at > old) { const p = pfOf(c); if (p === 'tt' || (p === 'yt' && (!S.key || S.stop))) continue; try { p === 'ig' ? await pullIG(c.tok) : await pull({ id: c.id }); } catch (e) { bad = e.message; if (p === 'ig') { c.err = bad; keep(); } else if (/limit|kalit/i.test(bad)) S.stop = 1; } }
+  if (up || inClaude || !S.chans.some(c => (pfOf(c) === 'ig' && c.tok) || (pfOf(c) === 'yt' && S.key))) return; up = true; $('ref').disabled = true; $('ref').textContent = 'Yangilanmoqda…'; let bad;
+  for (const c of [...S.chans]) if (Date.now() - c.at > old) { const p = pfOf(c); if (p === 'tt' || (p === 'ig' && !c.tok) || (p === 'yt' && (!S.key || S.stop))) continue; try { p === 'ig' ? await pullIG(c.tok) : await pull({ id: c.id }); } catch (e) { bad = e.message; if (p === 'ig') { c.err = bad; keep(); } else if (/limit|kalit/i.test(bad)) S.stop = 1; } }
   delete S.stop; up = false; $('ref').disabled = false; $('ref').textContent = 'Yangilash'; if (bad) toast(bad); if (page === 'radar' || (page === 'chan' && !document.activeElement?.closest('form'))) show();
 }
 $('ref').onclick = () => refresh(0);
@@ -349,6 +392,9 @@ document.addEventListener('click', async e => {
     if (pl.c) navigator.clipboard?.writeText(pl.c).then(() => toast("Matn nusxalandi, ilovada qo'ysangiz bo'ladi."), () => {});
     navigator.share({ files: [file], title: pl.t, text: pl.c || pl.t }).catch(x => { if (x.name !== 'AbortError') toast("Uzatib bo'lmadi. Videoni ilovaning o'zidan tanlasa ham bo'ladi."); });
   }
+  if (b.id === 'ln') { S.sec = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join(''); S.linked = false; link = ''; keep(); show(); await talk(); show(); if (linkMsg) toast(linkMsg); }
+  if (b.id === 'lc') copy('Kanal radar kodi ' + link, 'Nusxalandi. Claude chatiga joylang.');
+  if (b.id === 'lx') { const s = S.sec; S.sec = ''; S.linked = false; S.ack = []; keep(); show(); rpc('radar_unpair', { p_secret: s }).catch(() => {}); }
   if (b.id === 'kdel') { S.key = ''; keep(); show(); }
   if (b.id === 'bk') copy(JSON.stringify({ yt: S.chans.filter(c => pfOf(c) === 'yt').map(c => [c.id, c.own]), tt: S.chans.filter(c => c.pf === 'tt'), plan: S.plan }), 'Zaxira nusxalandi. Uni biror joyga saqlab qo\'ying.');
   if (b.id === 'rs') { $('cms').innerHTML = `<textarea id="rst" rows="5" aria-label="Zaxira matni" placeholder="Zaxira matni"></textarea><button id="rsgo" class="main">Tiklash</button>`; }
@@ -368,6 +414,7 @@ let ins; addEventListener('beforeinstallprompt', e => { e.preventDefault(); ins 
 $('inst').onclick = async () => { if (!ins) return; ins.prompt(); await ins.userChoice; ins = null; $('inst').hidden = true; };
 show(); refresh(6 * 36e5);
 if (!inClaude && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+setInterval(talk, 8000); document.addEventListener('visibilitychange', () => { if (!document.hidden) talk(); }); talk();
 }
 </script>
 </body>
