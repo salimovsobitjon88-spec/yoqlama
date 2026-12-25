@@ -13,7 +13,7 @@ if 'sahna' in J:
     K = Kokoro('kokoro-v1.0.int8.onnx', 'voices-v1.0.bin')
 used, credits = set(), []
 # mavzu rejimida olinmaydiganlar: eski kinolar va noxush kadrlar
-BAD = re.compile(r'(?<!\d)1[89]\d\d(?!\d)|electrocut|\bdead|death|kill|hunt|slaughter|carcass|blood|abuse|circus|mating|\bsex|sea.?lion|dream|tarzan|trailer|vocaliz', re.I)
+BAD = re.compile(r'(?<!\d)1[89]\d\d(?!\d)|electrocut|\bdead|death|kill|hunt|slaughter|carcass|blood|abuse|circus|mating|\bsex|sea.?lion|dream|tarzan|trailer|vocaliz|toothpaste|statue|\btoy|cartoon|\bgame|\bsong', re.I)
 strip = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', '', s or ''))).strip()
 
 def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
