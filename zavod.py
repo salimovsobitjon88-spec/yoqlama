@@ -16,6 +16,9 @@ used, credits = set(), []
 BAD = re.compile(r'(?<!\d)1[89]\d\d(?!\d)|electrocut|\bdead|death|kill|hunt|slaughter|carcass|blood|abuse|circus|mating|\bsex|sea.?lion|dream|tarzan|trailer|vocaliz|toothpaste|statue|\btoy|cartoon|\bgame|\bsong', re.I)
 strip = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', '', s or ''))).strip()
 
+BOSHQA = re.compile(r'\b(tanks?|panzer|engines?|vehicles?|aircraft|helicopters?|locomotives?|spiders?|zebrafish|finch(es)?|mussels?|football|rugby)\b', re.I)  # nomdosh, lekin boshqa narsa
+TABIAT = re.compile(r'zoo|safari|national park|wildlife|reserve|in the wild|panthera|equus|loxodonta|giraffa', re.I)
+
 def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
     src = dict(titles=q) if q.startswith('File:') else dict(generator='search', gsrsearch='filetype:video ' + q, gsrnamespace=6, gsrlimit=40)
     for urinish in range(6):  # band bo'lsa yoki cheklov qo'ysa, kutib qayta so'raymiz
@@ -30,12 +33,14 @@ def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
         v = p['videoinfo'][0]; m = v['extmetadata']; lic = strip(m.get('LicenseShortName', {}).get('value'))
         if (p['title'] in used and not q.startswith('File:')) or not re.match(r'(CC0|Public domain|CC BY \d)', lic, re.I) or v.get('duration', 0) < 5 or v['height'] < 480: continue
         if 'mavzu' in J and (lic.lower().startswith('public') or BAD.search(p['title']) or v['duration'] > 900): continue
+        meta = ' '.join([p['title']] + [strip(m.get(k, {}).get('value')) for k in ('Categories', 'ImageDescription')])
+        if 'mavzu' in J and any(b.group().lower() not in q.lower() for b in BOSHQA.finditer(meta)): continue
         d = [x for x in v.get('derivatives', []) if x.get('height') and 480 <= x['height'] <= 1080]
         url = max(d, key=lambda x: x['height'])['src'] if d else v['url']
-        out.append(dict(t=p['title'], url=url, dur=v['duration'], h=v['height'], th=v.get('thumburl'), page=v['descriptionurl'], lic=lic, by=strip(m.get('Artist', {}).get('value'))[:80]))
+        out.append(dict(tabiat=bool(TABIAT.search(meta)), t=p['title'], url=url, dur=v['duration'], h=v['height'], th=v.get('thumburl'), page=v['descriptionurl'], lic=lic, by=strip(m.get('Artist', {}).get('value'))[:80]))
     if 'mavzu' in J and not q.startswith('File:'):  # nomida shu so'z borlarigina
         w = re.compile(r'\b%s(e?s)?\b' % re.escape(q.split()[-1]), re.I)
-        out = [c for c in out if w.search(c['t'])]
+        out = sorted((c for c in out if w.search(c['t'])), key=lambda c: not c['tabiat'])  # tabiat tasvirlari oldin
     return out
 
 if 'qidir' in J:  # faqat nomzodlarni ko'rsatish: rasmlar varag'i va ro'yxat
