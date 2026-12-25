@@ -16,7 +16,13 @@ strip = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', '', s or '
 
 def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
     src = dict(titles=q) if q.startswith('File:') else dict(generator='search', gsrsearch='filetype:video ' + q, gsrnamespace=6, gsrlimit=40)
-    r = S.get('https://commons.wikimedia.org/w/api.php', timeout=60, params=dict(action='query', format='json', **src, prop='videoinfo', viprop='url|size|extmetadata|derivatives', viurlwidth=320) | dict(maxlag=5)).json()
+    for urinish in range(6):  # band bo'lsa yoki cheklov qo'ysa, kutib qayta so'raymiz
+        x = S.get('https://commons.wikimedia.org/w/api.php', timeout=60, params=dict(action='query', format='json', **src, prop='videoinfo', viprop='url|size|extmetadata|derivatives', viurlwidth=320) | dict(maxlag=5))
+        try: r = x.json()
+        except ValueError: r = dict(error=x.text[:200])
+        if 'error' not in r: break
+        print('qidiruv', q, x.status_code, str(r['error'])[:300], file=sys.stderr); time.sleep(10 * (urinish + 1))
+    if not r.get('query'): print('bosh javob', q, x.status_code, str(r)[:400], file=sys.stderr)
     out = []
     for p in sorted(r.get('query', {}).get('pages', {}).values(), key=lambda p: p.get('index', 0)):
         v = p['videoinfo'][0]; m = v['extmetadata']; lic = strip(m.get('LicenseShortName', {}).get('value'))
