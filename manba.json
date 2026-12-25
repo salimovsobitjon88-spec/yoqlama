@@ -1,0 +1,32 @@
+{
+ "id": "mavzu-sinov-4",
+ "nom": "tiger, zebra",
+ "uzunlik": 54.9,
+ "hajm": 39677902,
+ "manbalar": [
+  {
+   "t": "File:Marvelous sighting of tigers in the afternoon safari at Pilibhit tiger reserve.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Marvelous_sighting_of_tigers_in_the_afternoon_safari_at_Pilibhit_tiger_reserve.webm",
+   "lic": "CC0",
+   "by": "Pixel009"
+  },
+  {
+   "t": "File:Releasing a Siberian tiger in Russia.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Releasing_a_Siberian_tiger_in_Russia.webm",
+   "lic": "CC BY 3.0",
+   "by": "WWF Tigers"
+  },
+  {
+   "t": "File:Warum hat ein Zebra Streifen?.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Warum_hat_ein_Zebra_Streifen%3F.webm",
+   "lic": "CC BY 4.0",
+   "by": "ZDF/TerraX/R.Schlosshan/F.Haedecke/C.Ruby/F.Wienke/Gruppe5/Jochen Schmidt"
+  },
+  {
+   "t": "File:Warum hat ein Zebra Streifen?.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Warum_hat_ein_Zebra_Streifen%3F.webm",
+   "lic": "CC BY 4.0",
+   "by": "ZDF/TerraX/R.Schlosshan/F.Haedecke/C.Ruby/F.Wienke/Gruppe5/Jochen Schmidt"
+  }
+ ]
+}
