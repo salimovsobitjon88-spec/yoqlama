@@ -11,7 +11,7 @@ if 'sahna' in J:
     import soundfile as sf, numpy as np
     from kokoro_onnx import Kokoro
     K = Kokoro('kokoro-v1.0.int8.onnx', 'voices-v1.0.bin')
-used, credits = set(), []
+used, credits, buzuq = set(), [], set()
 # mavzu rejimida olinmaydiganlar: eski kinolar va noxush kadrlar
 BAD = re.compile(r'(?<!\d)1[89]\d\d(?!\d)|electrocut|\bdead|death|kill|hunt|slaughter|carcass|blood|abuse|circus|mating|\bsex|sea.?lion|dream|tarzan|trailer|vocaliz|toothpaste|statue|\btoy|cartoon|\bgame|\bsong', re.I)
 strip = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', '', s or ''))).strip()
@@ -39,14 +39,14 @@ def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
         if 'mavzu' in J and (lic.lower().startswith('public') or BAD.search(p['title']) or v['duration'] > 900): continue
         meta = ' '.join([p['title']] + [strip(m.get(k, {}).get('value')) for k in ('Categories', 'ImageDescription')])
         if 'mavzu' in J and any(b.group().lower() not in q.lower() for b in BOSHQA.finditer(meta)): continue
-        d = [x for x in v.get('derivatives', []) if x.get('height') and 480 <= x['height'] <= 1080]
+        d = [x for x in v.get('derivatives', []) if x.get('height') and 480 <= x['height'] <= 1080 and re.search(r'\.(webm|mp4|ogv|mov)(\?|$)', x['src'])]  # DASH/HLS ro'yxat fayllari emas
         url = max(d, key=lambda x: x['height'])['src'] if d else v['url']
         out.append(dict(tabiat=bool(TABIAT.search(meta)), t=p['title'], url=url, dur=v['duration'], h=v['height'], th=v.get('thumburl'), page=v['descriptionurl'], lic=lic, by=strip(m.get('Artist', {}).get('value'))[:80]))
     if 'mavzu' in J and not q.startswith('File:'):  # nomida shu so'z borlarigina
         w = re.compile(r'\b%s(e?s)?\b' % re.escape(q.split()[-1]), re.I)
         out = [c for c in out if w.search(c['t'])]
         out = [c for c in out if c['tabiat']] or out  # hayvon bo'lsa, faqat tabiat kadrlari (nomdosh dengiz, mashina, mashg'ulot emas)
-    return out if q.startswith('File:') else [c for c in out if c['t'] not in used]
+    return out if q.startswith('File:') else [c for c in out if c['t'] not in buzuq and (all or c['t'] not in used)]
 
 if 'qidir' in J:  # faqat nomzodlarni ko'rsatish: rasmlar varag'i va ro'yxat
     L = []
@@ -75,7 +75,9 @@ def clip(q, need, name):
             start = float(at) if at else min(1.0, max(0, c['dur'] - need) / 2) if not marta else (1 + marta * need) % max(1, c['dur'] - need)
             run('-stream_loop', -1, '-ss', start, '-i', 'src', '-t', need, '-an', '-vf', f'scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', 16, name)
             used.add(c['t']); credits.append({k: c[k] for k in ('t', 'page', 'lic', 'by')}); time.sleep(1); return True
-        except Exception as e: print('otkazildi', c['t'], e, file=sys.stderr)
+        except Exception as e: print('otkazildi', c['t'], e, file=sys.stderr); buzuq.add(c['t'])
+    if any(c['t'] in used for c in find(q, True)):  # yangisi yuklanmadi: boshqa hayvon emas, shu so'zning oldingi klipi
+        used.difference_update({c['t'] for c in find(q, True)}); return clip(q + (f'@{at}' if at else ''), need, name)
     return False
 
 def klip(q, need, name):  # aniq so'z bo'yicha topilmasa: uning qismlari, keyin videoning boshqa so'zlari
