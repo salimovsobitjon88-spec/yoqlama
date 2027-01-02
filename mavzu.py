@@ -33,6 +33,22 @@ def gaplar(S, nom):
     g = re.split(r'(?<=[.!?])\s+(?=[A-Z])', re.sub(r'\s+', ' ', t).strip())
     return [s for s in g if 30 < len(s) < 260 and '{' not in s]
 
+def matnli(S, mavzu, matn):
+    """Tayyor (inglizcha) matndan sahnalar. Qator boshida [lion] bo'lsa, o'sha so'z bo'yicha klip olinadi, bo'lmasa mavzular navbat bilan."""
+    nomlar = [re.sub(r'\s*\(.*', '', m) for m in (maqola(S, s.strip()) for s in re.split(r'[,;\n]+', mavzu or '') if s.strip()) if m]
+    out, i = [], 0
+    for q in matn.splitlines():
+        m = re.match(r'\s*(?:\[([^\]]{1,80})\])?\s*(.*)', q); kalit, gap = m.group(1), m.group(2).strip()
+        if not gap: continue
+        if not kalit and not nomlar: raise SystemExit("Mavzu yozilmagan: klip qidirish uchun kamida bitta so'z kerak")
+        bolak = []
+        for s in re.split(r'(?<=[.!?])\s+', gap) + [None]:
+            if s: bolak.append(s)
+            if bolak and (s is None or sum(len(x.split()) for x in bolak) >= 22):
+                out.append(dict(q=kalit or nomlar[i % len(nomlar)], matn=' '.join(bolak))); bolak = []; i += not kalit
+    if not out: raise SystemExit("Matn bo'sh")
+    return out
+
 def sahnalar(S, mavzu, daqiqa):
     sozlar = [s.strip() for s in re.split(r'[,;\n]+', mavzu) if s.strip()][:40]
     topildi = [m for m in (maqola(S, s) for s in sozlar) if m]

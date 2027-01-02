@@ -5,8 +5,8 @@ J = json.load(open('ish.json')); W, H = (1080, 1920) if J.get('tik') else (1280,
 S = requests.Session(); S.headers['User-Agent'] = 'video-zavod/1.0 (https://github.com/%s)' % os.environ.get('GITHUB_REPOSITORY', '')
 run = lambda *a: subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *map(str, a)], check=True)
 if 'mavzu' in J:
-    from mavzu import sahnalar
-    J['sahna'] = sahnalar(S, J['mavzu'], J.get('daqiqa', 1))
+    from mavzu import sahnalar, matnli
+    J['sahna'] = matnli(S, J['mavzu'], J['matn'][:12000]) if (J.get('matn') or '').strip() else sahnalar(S, J['mavzu'], J.get('daqiqa', 1))
 if 'sahna' in J:
     import soundfile as sf, numpy as np
     from kokoro_onnx import Kokoro

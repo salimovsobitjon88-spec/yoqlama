@@ -5,13 +5,25 @@ on:
     paths: ['ish.json']
 permissions:
   contents: write
-concurrency: zavod
+# Har buyurtma alohida ishlaydi: navbatda tushib qolmaydi. Natijalar «avto» relizida saqlanadi.
 jobs:
   video:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
+      - name: Boshlandi
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time
+          j = json.load(open('ish.json')); i = re.sub(r'[^A-Za-z0-9_-]', '_', str(j.get('id', '')))[:60] or 'ish'
+          nom = str(j.get('nom') or j.get('mavzu') or i)[:120]
+          open(os.environ['GITHUB_ENV'], 'a').write(f'ISH_ID={i}\n'); os.makedirs('a', exist_ok=True)
+          json.dump(dict(id=i, nom=nom, holat='ishlayapti', vaqt=int(time.time())), open(f'a/{i}.json', 'w'), ensure_ascii=False)
+          PY
+          gh release view avto -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create avto -R "$GITHUB_REPOSITORY" --target zavod --latest=false --title "Avto video arxivi" --notes "Multfilm 3D ilovasi tayyor videolarni shu yerdan oladi." || true
+          grep -q '"qidir"' ish.json || gh release upload avto "a/$ISH_ID.json" --clobber -R "$GITHUB_REPOSITORY"
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: Vositalar
@@ -21,7 +33,8 @@ jobs:
           pip install -q kokoro-onnx soundfile
           for f in kokoro-v1.0.int8.onnx voices-v1.0.bin; do curl -sSfLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f; done
       - name: Video
-        run: python zavod.py
+        run: |
+          set -o pipefail; python zavod.py 2> >(tee xato.txt >&2)
       - name: Natija
         run: |
           mkdir n && mv natija.* manba.json n/ && cd n && git init -q -b natija
@@ -36,3 +49,21 @@ jobs:
           python joyla.py "https://raw.githubusercontent.com/${{ github.repository }}/$sha/natija.mp4"
           cd n && git -c user.name=zavod -c user.email=noreply@github.com commit -qam "Instagram natijasi"
           git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" natija
+      - name: Arxivga qo'yish
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}", HOLAT: "${{ job.status }}" }
+        run: |
+          [ -n "$ISH_ID" ] || exit 0; ! grep -q '"qidir"' ish.json || exit 0
+          python3 - <<'PY'
+          import json, os, time
+          i = os.environ['ISH_ID']; p = f'a/{i}.json'; j = json.load(open(p)); tayyor = os.path.exists('n/natija.mp4')
+          if tayyor: j |= json.load(open('n/manba.json')); j |= dict(id=i, holat='tayyor'); os.replace('n/natija.mp4', f'a/{i}.mp4')
+          else:
+              x = [q.strip() for q in open('xato.txt', errors='replace')] if os.path.exists('xato.txt') else []
+              j |= dict(holat='xato', xato=([q for q in x if q] or ['Server ishi to‘xtadi'])[-1][:300])
+          j['tugadi'] = int(time.time()); json.dump(j, open(p, 'w'), ensure_ascii=False)
+          PY
+          [ ! -f "a/$ISH_ID.mp4" ] || gh release upload avto "a/$ISH_ID.mp4" --clobber -R "$GITHUB_REPOSITORY"
+          gh release upload avto "a/$ISH_ID.json" --clobber -R "$GITHUB_REPOSITORY"
+          # oxirgi 40 fayl (taxminan 20 video) qoladi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/avto" --jq '.assets | sort_by(.created_at) | reverse | .[40:] | .[].id' | while read a; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$a" || true; done
