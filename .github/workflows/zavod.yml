@@ -33,6 +33,20 @@ jobs:
           pip install -q requests; grep -qE '"(sahna|mavzu)"' ish.json || exit 0
           pip install -q kokoro-onnx soundfile
           for f in kokoro-v1.0.int8.onnx voices-v1.0.bin; do curl -sSfLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f; done
+      - name: Mening ovozim
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          grep -qE '"mening_ovozim": *true' ish.json || exit 0
+          set -o pipefail; pip install -q cryptography; python kalit.py boshla
+          gh release upload avto "a/$ISH_ID.json" --clobber -R "$GITHUB_REPOSITORY"
+          (python -m venv ~/vc && ~/vc/bin/pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu && ~/vc/bin/pip install -q "setuptools<81" wheel numpy && ~/vc/bin/pip install -q chatterbox-tts soundfile "setuptools<81" && ~/vc/bin/python -c "from chatterbox.vc import ChatterboxVC; ChatterboxVC.from_pretrained('cpu')") > vc.txt 2>&1 & P=$!
+          python kalit.py kut 2> >(tee xato.txt >&2)
+          python3 - <<'PY'
+          import json, os
+          p = f"a/{os.environ['ISH_ID']}.json"; j = json.load(open(p)); j.pop('ovoz_kalit', None); j['holat'] = 'ishlayapti'; json.dump(j, open(p, 'w'), ensure_ascii=False)
+          PY
+          gh release upload avto "a/$ISH_ID.json" --clobber -R "$GITHUB_REPOSITORY"
+          wait $P || { tail -20 vc.txt; echo "Ovoz modeli o'rnatilmadi" | tee xato.txt; exit 1; }
       - name: Video
         run: |
           set -o pipefail; python zavod.py 2> >(tee xato.txt >&2)

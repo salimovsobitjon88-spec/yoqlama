@@ -101,6 +101,17 @@ for i, sc in enumerate(J['sahna']):
         f = fr - done if k == len(qs) - 1 else fr // len(qs); klip(q, f / FPS, f'p{i}_{k}.mp4'); done += f; parts.append(f'p{i}_{k}.mp4')
     t += d; print(i, round(t, 1), flush=True)
 sf.write('v.wav', np.concatenate(wav), sr)
+if J.get('mening_ovozim'):  # talaffuz Kokoro'dan, ovoz tusi foydalanuvchi namunasidan (Chatterbox VC). Jumlalar orasidagi pauzada bo'linadi, vaqtlar o'zgarmaydi
+    A, H = np.concatenate(wav), int(20 * sr); bolak, i = [], 0
+    while i < len(A):
+        e = len(A) if len(A) - i < H * 1.3 else i + int(H * .6) + int(np.argmin(np.convolve(np.abs(A[i + int(H * .6):i + H]), np.ones(sr // 5), 'same')))
+        bolak.append((i, e)); i = e
+    for k, (a, e) in enumerate(bolak): sf.write(f'vc{k}.wav', A[a:e], sr)
+    subprocess.run([os.path.expanduser('~/vc/bin/python'), 'ovozim.py', 'namuna.wav', str(len(bolak))], check=True)
+    B = np.zeros(len(A), 'float32')
+    for k, (a, e) in enumerate(bolak):
+        x, s = sf.read(f'vcn{k}.wav', dtype='float32'); x = np.interp(np.arange(e - a) * s / sr, np.arange(len(x)), x, right=0) if s != sr else x; n = min(len(x), e - a); B[a:a + n] = x[:n]
+    sf.write('v.wav', B, sr); os.remove('namuna.wav')
 open('l.txt', 'w').write(''.join(f"file '{p}'\n" for p in parts))
 open('s.srt', 'w').write('\n'.join(f'{i+1}\n{ts(a)} --> {ts(b)}\n{x}\n' for i, (a, b, x) in enumerate(subs)))
 br = int(min(6000, 90 * 8000 / t - 140))  # fayl 95 MB dan oshmasin
