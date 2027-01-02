@@ -1,0 +1,57 @@
+{
+ "id": "claude-jirafa-fil-zebra-ovozim-1",
+ "nom": "Jirafa, fil, zebra (mening ovozim)",
+ "matnli": true,
+ "uzunlik": 56.7,
+ "hajm": 41470390,
+ "manbalar": [
+  {
+   "t": "File:Feeding a giraffe at the Giraffe Centre in Nairobi, Kenya.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Feeding_a_giraffe_at_the_Giraffe_Centre_in_Nairobi,_Kenya.webm",
+   "lic": "CC BY 4.0",
+   "by": "Lebu Ayiga"
+  },
+  {
+   "t": "File:Giraffe eating leaves.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Giraffe_eating_leaves.webm",
+   "lic": "CC BY 3.0",
+   "by": "Lennart Hessel"
+  },
+  {
+   "t": "File:A young African elephant resting.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:A_young_African_elephant_resting.webm",
+   "lic": "CC BY 2.0",
+   "by": "Regina Hart"
+  },
+  {
+   "t": "File:Addo Elephant National Park.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Addo_Elephant_National_Park.webm",
+   "lic": "CC BY 3.0",
+   "by": "avinjamaier"
+  },
+  {
+   "t": "File:Warum hat ein Zebra Streifen?.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Warum_hat_ein_Zebra_Streifen%3F.webm",
+   "lic": "CC BY 4.0",
+   "by": "ZDF/TerraX/R.Schlosshan/F.Haedecke/C.Ruby/F.Wienke/Gruppe5/Jochen Schmidt"
+  },
+  {
+   "t": "File:Warum hat ein Zebra Streifen?.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Warum_hat_ein_Zebra_Streifen%3F.webm",
+   "lic": "CC BY 4.0",
+   "by": "ZDF/TerraX/R.Schlosshan/F.Haedecke/C.Ruby/F.Wienke/Gruppe5/Jochen Schmidt"
+  },
+  {
+   "t": "File:A young African elephant resting.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:A_young_African_elephant_resting.webm",
+   "lic": "CC BY 2.0",
+   "by": "Regina Hart"
+  },
+  {
+   "t": "File:Feeding a giraffe at the Giraffe Centre in Nairobi, Kenya.webm",
+   "page": "https://commons.wikimedia.org/wiki/File:Feeding_a_giraffe_at_the_Giraffe_Centre_in_Nairobi,_Kenya.webm",
+   "lic": "CC BY 4.0",
+   "by": "Lebu Ayiga"
+  }
+ ]
+}
