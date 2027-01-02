@@ -71,7 +71,8 @@ def clip(q, need, name):
                 r.raise_for_status()
                 with open('src', 'wb') as f:
                     for b in r.iter_content(1 << 20): f.write(b)
-            start = float(at) if at else min(1.0, max(0, c['dur'] - need) / 2)
+            marta = sum(x['t'] == c['t'] for x in credits)  # shu klip qayta kelsa, keyingi joyidan boshlanadi
+            start = float(at) if at else min(1.0, max(0, c['dur'] - need) / 2) if not marta else (1 + marta * need) % max(1, c['dur'] - need)
             run('-stream_loop', -1, '-ss', start, '-i', 'src', '-t', need, '-an', '-vf', f'scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', 16, name)
             used.add(c['t']); credits.append({k: c[k] for k in ('t', 'page', 'lic', 'by')}); time.sleep(1); return True
         except Exception as e: print('otkazildi', c['t'], e, file=sys.stderr)
