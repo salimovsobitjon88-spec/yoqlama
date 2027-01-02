@@ -22,6 +22,7 @@ jobs:
           open(os.environ['GITHUB_ENV'], 'a').write(f'ISH_ID={i}\n'); os.makedirs('a', exist_ok=True)
           json.dump(dict(id=i, nom=nom, holat='ishlayapti', vaqt=int(time.time())), open(f'a/{i}.json', 'w'), ensure_ascii=False)
           PY
+          . "$GITHUB_ENV"
           gh release view avto -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create avto -R "$GITHUB_REPOSITORY" --target zavod --latest=false --title "Avto video arxivi" --notes "Multfilm 3D ilovasi tayyor videolarni shu yerdan oladi." || true
           grep -q '"qidir"' ish.json || gh release upload avto "a/$ISH_ID.json" --clobber -R "$GITHUB_REPOSITORY"
       - uses: actions/setup-python@v5
