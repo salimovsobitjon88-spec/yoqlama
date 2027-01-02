@@ -19,19 +19,23 @@ strip = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', '', s or '
 BOSHQA = re.compile(r'\b(tanks?|panzer|engines?|vehicles?|aircraft|helicopters?|locomotives?|spiders?|zebrafish|finch(es)?|mussels?|football|rugby)\b', re.I)  # nomdosh, lekin boshqa narsa
 TABIAT = re.compile(r'zoo|safari|national park|wildlife|reserve|in the wild|panthera|equus|loxodonta|giraffa', re.I)
 
+XOTIRA = {}  # bir so'z bo'yicha qidiruv bir marta so'raladi
+
 def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
     src = dict(titles=q) if q.startswith('File:') else dict(generator='search', gsrsearch='filetype:video ' + q, gsrnamespace=6, gsrlimit=40)
-    for urinish in range(6):  # band bo'lsa yoki cheklov qo'ysa, kutib qayta so'raymiz
+    r = XOTIRA.get(q)
+    for urinish in range(0 if r else 6):  # band bo'lsa yoki cheklov qo'ysa, kutib qayta so'raymiz
         x = S.get('https://commons.wikimedia.org/w/api.php', timeout=60, params=dict(action='query', format='json', **src, prop='videoinfo', viprop='url|size|extmetadata|derivatives', viurlwidth=320) | dict(maxlag=5))
         try: r = x.json()
         except ValueError: r = dict(error=x.text[:200])
         if 'error' not in r: break
         print('qidiruv', q, x.status_code, str(r['error'])[:300], file=sys.stderr); time.sleep(10 * (urinish + 1))
-    if not r.get('query'): print('bosh javob', q, x.status_code, str(r)[:400], file=sys.stderr)
+    if r.get('query'): XOTIRA[q] = r
+    else: print('bosh javob', q, x.status_code, str(r)[:400], file=sys.stderr)
     out = []
     for p in sorted(r.get('query', {}).get('pages', {}).values(), key=lambda p: p.get('index', 0)):
         v = p['videoinfo'][0]; m = v['extmetadata']; lic = strip(m.get('LicenseShortName', {}).get('value'))
-        if (p['title'] in used and not q.startswith('File:')) or not re.match(r'(CC0|Public domain|CC BY \d)', lic, re.I) or v.get('duration', 0) < 5 or v['height'] < 480: continue
+        if not re.match(r'(CC0|Public domain|CC BY \d)', lic, re.I) or v.get('duration', 0) < 5 or v['height'] < 480: continue
         if 'mavzu' in J and (lic.lower().startswith('public') or BAD.search(p['title']) or v['duration'] > 900): continue
         meta = ' '.join([p['title']] + [strip(m.get(k, {}).get('value')) for k in ('Categories', 'ImageDescription')])
         if 'mavzu' in J and any(b.group().lower() not in q.lower() for b in BOSHQA.finditer(meta)): continue
@@ -40,8 +44,9 @@ def find(q, all=False):  # q: qidiruv so'zi yoki aniq 'File:...' nomi
         out.append(dict(tabiat=bool(TABIAT.search(meta)), t=p['title'], url=url, dur=v['duration'], h=v['height'], th=v.get('thumburl'), page=v['descriptionurl'], lic=lic, by=strip(m.get('Artist', {}).get('value'))[:80]))
     if 'mavzu' in J and not q.startswith('File:'):  # nomida shu so'z borlarigina
         w = re.compile(r'\b%s(e?s)?\b' % re.escape(q.split()[-1]), re.I)
-        out = sorted((c for c in out if w.search(c['t'])), key=lambda c: not c['tabiat'])  # tabiat tasvirlari oldin
-    return out
+        out = [c for c in out if w.search(c['t'])]
+        out = [c for c in out if c['tabiat']] or out  # hayvon bo'lsa, faqat tabiat kadrlari (nomdosh dengiz, mashina, mashg'ulot emas)
+    return out if q.startswith('File:') else [c for c in out if c['t'] not in used]
 
 if 'qidir' in J:  # faqat nomzodlarni ko'rsatish: rasmlar varag'i va ro'yxat
     L = []
